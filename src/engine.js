@@ -79,27 +79,6 @@ function bootGL(gl){
  }
  const noise=snowData;
  texture(0,512,512,noise);
- // A periodic metre-scale snow height field. Red and green record the two
- // slopes, blue records a wind-packed ridge, alpha records large grain clusters.
- function windSlab(){
-  const N=512,m=N-1,H=new Float32Array(N*N),A=new Uint8Array(N*N*4),rnd=seed(2544);
-  for(let i=0;i<7600;i++){
-   const x=rnd()*N,y=rnd()*N,f=rnd(),r=.72+f**7*37,depth=r*(.13+.24*rnd()),bend=rnd()-.5;
-   const amp=(.19+.67*rnd())*(.046+.028*r)*(rnd()<.27?-1:1);
-   const wid=Math.ceil(r),height=Math.ceil(depth*2.3+1);
-   for(let j=-height;j<=height;j++)for(let k=-wid;k<=wid;k++){
-    const u=k/r,v=(j/depth)+bend*(2.2*u*u-.67),t=1-u*u-v*v;
-    if(t>0)H[((floor(y)+j)&m)*N+((floor(x)+k)&m)]+=amp*t*t*(.91+.66*v);
-   }
-  }
-  function byte(n){return min(255,max(0,n|0))}
-  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
-   const j=y*N+x,k=j*4,dx=H[y*N+((x+1)&m)]-H[y*N+((x-1)&m)],dy=H[((y+1)&m)*N+x]-H[((y-1)&m)*N+x];
-   A[k]=byte(128-dx*498);A[k+1]=byte(128-dy*388);A[k+2]=byte(91+H[j]*180);A[k+3]=byte(43+205*rnd()**4);
-  }
-  return A
- }
- texture(7,512,512,windSlab());
  const common=LOOK_UNIFORMS+SKY_GLSL+LOOK_GLSL+SHADOW_GLSL;
  function putGeometry(o){
   let a=o.geometry.attributes, p=a.position.array,n=a.normal?.array,c=a.color?.array,idx=o.geometry.index?.array,sz=idx?idx.length:p.length/3,buf=new Mat(sz*9);
