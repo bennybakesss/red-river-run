@@ -660,7 +660,7 @@ function makeWorld(gpu){
    const tilt=slab?(rnd()<.55?R(.25,.95):R(-.12,.2)):R(-.35,.35);
    const y=min(top(d),top(d-a*.55),top(d+a*.55)+.1);
    // Slabs lean up the bank, with the raised edge on the land side.
-   iceBlock(b_,x,y+b*.35+abs(sin(tilt))*a*.42-.05,z,a,b,c,p.yaw+R(-.5,.5),slab?R(-.2,.2):R(-.4,.4),side*tilt,rnd,abs(tilt)<.45&&rnd()<.75)
+   iceBlock(b_,x,y+b*.35+abs(sin(tilt))*a*.42-.05,z,a,b,c,p.yaw+R(-.5,.5),slab?R(-.2,.2):R(-.4,.4),side*tilt,rnd,abs(tilt)<.24&&rnd()<.75)
   }
  }
  function trunk(b_,a,b,r,R,colour){

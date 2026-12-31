@@ -43,9 +43,9 @@ Edit the source files and rebuild the HTML before submitting a change. The tests
 | Ice, snow and building surfaces | [ice.js](src/ice.js), [snow.js](src/snow.js), [solids.js](src/solids.js), [materials.js](src/materials.js) |
 | Powder, motion blur and film colour | [spray.js](src/spray.js), [post.js](src/post.js) |
 | Scanned textures and baked meshes | [assets/tex](assets/tex), assets/bin |
-| Trees, shorelines and terrain | [terrain.js](src/terrain.js), [shore-profile.js](src/shore-profile.js) |
+| Trees, shorelines and terrain | [grove.js](src/grove.js), [foliage.js](src/foliage.js), [terrain.js](src/terrain.js), [shore-profile.js](src/shore-profile.js) |
 | Landmarks, parked vehicles and launches | [places.js](src/places.js), [building-model.js](src/building-model.js), [landings.js](src/landings.js) |
-| Sled, handling and cameras | [sled.js](src/sled.js), [dynamics.js](src/dynamics.js), [inspect.js](src/inspect.js) |
+| Sled, handling and cameras | [sled.js](src/sled.js), [sledlook.js](src/sledlook.js), [dynamics.js](src/dynamics.js), [inspect.js](src/inspect.js) |
 | Route and local references | [channel.js](src/channel.js), [poi.js](src/poi.js), [guide.js](src/guide.js) |
 | Menus and controls | [shell.html](src/shell.html), [interface.inc](src/interface.inc) |
 

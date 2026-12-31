@@ -169,7 +169,7 @@ function makeSolids(R){
    rough=mix(.75,.5,rut);ao=1.-.12*rut;snow=1.;
   }
   if(id==19.&&snow<.5)rough=.62;
-  if(id==21.){float k=1.-snow;rough=mix(rough,.2,k);coat=.55*k;base*=mix(vec3(1.),vec3(.74,.93,1.)*(.7+.5*patchy),k);} // broken river ice
+  if(id==21.){float k=1.-snow;rough=mix(rough,.42,k);coat=.22*k;base*=mix(vec3(1.),vec3(.80,.90,.95)*(.62+.45*patchy),k);} // broken river ice
   if(vehicle){
    vec2 q=vec2(partPos.x+partPos.z,world.y+.37*(partPos.x-partPos.z));
    float dust=cloudValue(q*vec2(2.7,3.1))*.5+cloudValue(q*vec2(13.,9.))*.3+cloudValue(q*vec2(43.,31.))*.2*fine;
@@ -217,6 +217,7 @@ function makeSolids(R){
     c+=coat*sunColor*max(dot(face,solar),0.)*(1.-shadow)*sunSpec(face,v,.13,vec3(.04));
    }
   }
+  if(id==21.)c=min(c,.78*(ambient(vec3(0.,1.,0.))+sunColor*max(solar.y,0.))); // scoured ice never outshines the snow around it
   c+=lin(emit)*1.6;
   if(surface.z<.99){
    // Clear plastic: windshield and lamp covers with rime around the rim.
