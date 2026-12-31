@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('node:assert/strict');
 const {JSDOM,VirtualConsole}=require('jsdom');
 const html=fs.readFileSync('Red-River-Run-9.html','utf8');
 const proxy=()=>new Proxy({},{get(t,k){return ()=>{}}});
-async function test(w,h,mobile,storable){
+async function test(w,h,mobile,storable,saved){
  let raf,err=[],clock=0,n=0,draws=0;const check=(ok,name)=>{n++;assert.ok(ok,name+' '+err.join(' '))}
  const gl=new Proxy({FRAMEBUFFER_COMPLETE:36053,checkFramebufferStatus:()=>36053,getShaderParameter:()=>true,getProgramParameter:()=>true,drawArrays:()=>draws++},{get(t,k){return k in t?t[k]:k.toUpperCase()===k?1:()=>({})}});
  const log=new VirtualConsole();
@@ -12,6 +12,7 @@ async function test(w,h,mobile,storable){
   win.requestAnimationFrame=a=>{if(a.name==='frame')raf=a;else a();return 0};win.cancelAnimationFrame=()=>{};win.matchMedia=()=>({matches:mobile});win.HTMLImageElement.prototype.decode=()=>Promise.resolve();
   win.HTMLCanvasElement.prototype.getContext=function(type){return type==='webgl2'?gl:new Proxy({measureText(s){return {width:s.length*8}},createLinearGradient(){return {addColorStop(){}}},getImageData(){return {data:new Uint8Array(4)}}},{get(t,k){return t[k]||(()=>{})}})};
   win.HTMLElement.prototype.setPointerCapture=()=>{};
+  if(saved)for(const k in saved)win.localStorage.setItem(k,saved[k]);
  }});
  const win=dom.window,doc=win.document,$=id=>doc.getElementById(id),state=expr=>win.eval(expr);
  const click=id=>$(id).click(),act=k=>doc.querySelector('[data-act="'+k+'"]').click();
@@ -22,6 +23,14 @@ async function test(w,h,mobile,storable){
  check(state("mode==='menu'&&THREE.REVISION==='160'&&world.places.length===16"),'title and scene');
  check(!$('intro').hidden&&$('hud').hidden&&$('loading').hidden,'loading finished');
  check(state('fullRide&&scale===1&&GUIDE.length>=32'),'quick');
+ if(saved){
+  check(state('weatherIndex===0&&sunlit===1&&!soundOn')&&$('weather').textContent.includes('Low sun'),'saved weather and sound');
+  check($('sound').getAttribute('aria-label')==='Turn on sound','saved sound label');
+  click('weather');click('sound');
+  check(win.localStorage.getItem('rr-v9-weather')==='1'&&win.localStorage.getItem('rr-v9-sound')==='on','settings stored');
+  click('start');step();check($('location').textContent==='Lockport','start label');
+  check(!err.length,err.join(', '));console.log({saved,n});win.close();return
+ }
  check(state('sunlit===0&&weatherIndex===2')&&$('weather').textContent.includes('Flurries'),'overcast start');
  click('weather');step();check(state('sunlit===1&&weatherIndex===0')&&$('weather').textContent.includes('Low sun'),'low sun');
  click('weather');step();check(state('sunlit===1&&weatherIndex===1'),'midday');
@@ -124,4 +133,4 @@ doc.querySelector('.rg-refs').click();
  check(!err.length,err.join(', '));
  console.log({w,h,mobile,storable,n,draws});win.close()
 }
-(async()=>{for(let p of [[1440,900,false,true],[430,932,true,false],[852,393,true,true]])await test(...p)})().catch(e=>{console.error(e);process.exit(1)});
+(async()=>{for(let p of [[1440,900,false,true],[430,932,true,false],[852,393,true,true],[1440,900,false,true,{'rr-v9-weather':'0','rr-v9-sound':'off'}]])await test(...p)})().catch(e=>{console.error(e);process.exit(1)});
