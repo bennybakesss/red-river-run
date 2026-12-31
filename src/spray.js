@@ -200,7 +200,7 @@ function makeSpray(R){
     float fade=(.10+.55*rear*brake)*exp(-g*9.)+.30*exp(-g*g*190.);
     pix=vec4(film(mix(vec3(5.2,5.9,7.),vec3(3.2,.055,.018),rear)),fade*(1.-smoothstep(.31,.45,g)));
   }`);
- const bulbs=mesh([-.103,.826,-.748,.103,.826,-.748,0.,.605,1.468],[3]);
+ const bulbs=mesh([-.145,.601,-1.02,.145,.601,-1.02,0.,.581,1.43],[3]);
  // Marks are drawn as the ratio of light on the pressed surface to light on level
  // snow, and multiply whatever ground lies below. They need no colour of their own.
  const trace=program(common+`

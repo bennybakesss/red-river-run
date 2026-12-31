@@ -18,6 +18,7 @@ These come from [Poly Haven](https://polyhaven.com) under [CC0](https://polyhave
 | Metal siding and rust | rusty_metal_04, box_profile_metal_sheet | Amal Kumar |
 | Stone and planks | stone_brick_wall_001, weathered_brown_planks, weathered_plank_siding | Dimitrios Savva, Rico Cilliers |
 | Shore rocks | tiger_rock | Dario Barresi |
+| Sled and rider | brown_leather, leather_red_02, hessian_380 | Rob Tuytel, colormass, Rico Cilliers |
 | Skies | table_mountain_1_puresky, table_mountain_2_puresky, kloofendal_overcast_puresky | Greg Zaal, Jarod Guest |
 
-The trees, shrubs and reeds are original models made in Blender for this game. Their scripts are in [tools/trees](tools/trees).
+The trees, shrubs and reeds are original models made in Blender for this game. Their scripts are in [tools/trees](tools/trees). The sled and rider are original, unbranded Blender models, built by [tools/sled](tools/sled).

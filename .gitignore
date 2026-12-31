@@ -1,3 +1,6 @@
 node_modules/
 .DS_Store
 *.log
+tools/sled/atlas.png
+tools/sled/build.log
+__pycache__/

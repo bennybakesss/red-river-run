@@ -12,20 +12,6 @@ const TAU=2*PI, clamp=(x,a=0,b=1)=>x<a?a:x>b?b:x, lerp=(a,b,t)=>a+(b-a)*t, smoot
 function seed(n){return function(){n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}}
 THREE.ColorManagement.enabled=false;
 function rgb(x){return [((x>>16)&255)/255,((x>>8)&255)/255,(x&255)/255]}
-// Blender hemisphere visibility, ordered by the Three.js mesh hierarchy.
-function shadeSled(model,baked){
- let k=0;
- model.root.traverse(o=>{
-  if(!o.isMesh)return;
-  const g=o.geometry.attributes.color,ao=atob(baked[k++]||'');
-  if(g.count!==ao.length)return;
-  for(let i=0;i<g.count;i++){
-   let f=ao.charCodeAt(i)/255;
-   g.array[i*3]*=f;g.array[i*3+1]*=f;g.array[i*3+2]*=f;
-  }
- });
- model.installExtras?.();return model
-}
 const Mat=Float32Array,identity=new Mat([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mul(a,b){
  let m=new Mat(16);
