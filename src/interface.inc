@@ -20,8 +20,13 @@ function weatherLabel(){
  weather.setAttribute('aria-label',labels[weatherIndex]+'. Switch to '+labels[(weatherIndex+1)%3]);
  weather.title='Change conditions · '+labels[weatherIndex];
 }
-$('weather').onclick=()=>{weatherIndex=(weatherIndex+1)%3;sunlit=weatherIndex===2?0:1;weatherLabel();dirty=true};
-weatherLabel();
+function setWeather(i){weatherIndex=i;sunlit=i===2?0:1;weatherLabel();dirty=true}
+$('weather').onclick=()=>{
+ setWeather((weatherIndex+1)%3);
+ try{localStorage.setItem('rr-v9-weather',String(weatherIndex))}catch{}
+};
+try{const saved=localStorage.getItem('rr-v9-weather');if(['0','1','2'].includes(saved))weatherIndex=Number(saved)}catch{}
+setWeather(weatherIndex);
 const audio=makeAudio(),keys=new Set(),fingers=new Map();
 document.body.classList.toggle('touch',touch);
 let displayMode='auto',stable=0;
@@ -250,8 +255,12 @@ modal.onclick=e=>{if(e.target===modal)back()};
 $('display').onclick=()=>panel('graphics');$('map').onclick=()=>panel('route');
 $('quick').onclick=()=>begin();$('long').onclick=openGuide;
 $('start').onclick=()=>begin();$('pause').onclick=pause;$('recover').onclick=reset;$('controls').onclick=()=>panel('controls');
+function soundLabel(){$('sound').innerHTML=icon(soundOn?'sound':'mute');$('sound').setAttribute('aria-label',soundOn?'Mute sound':'Turn on sound')}
+try{soundOn=localStorage.getItem('rr-v9-sound')!=='off'}catch{}
+soundLabel();
 $('sound').onclick=()=>{
- soundOn=!soundOn;$('sound').innerHTML=icon(soundOn?'sound':'mute');$('sound').setAttribute('aria-label',soundOn?'Mute sound':'Turn on sound');
+ soundOn=!soundOn;soundLabel();
+ try{localStorage.setItem('rr-v9-sound',soundOn?'on':'off')}catch{}
  if(!soundOn)audio.stop();else if(mode==='ride')audio.unlock()
 };
 if(!document.fullscreenEnabled||!document.documentElement.requestFullscreen)$('full').hidden=true;
@@ -347,7 +356,8 @@ function remaining(){return (max(0,END-a.s)/1000).toFixed(1)}
 function showHud(){
  let place=bankNames[0];
  for(let m of bankNames)if(a.s>=m.s-48)place=m;
- for(let m of world.places)if(abs(m.s-a.s)<51&&m.s>0)place=m;
+ // The grocery sits well inland. The start of the ride stays labelled Lockport.
+ for(let m of world.places)if(abs(m.s-a.s)<51&&m.s>0&&m.name!=='Lockport Grocery facade')place=m;
  if(a.s>622&&a.s<1056&&abs(a.s-885)>46)place={name:'Lockport ice village'};
  if(guideStart&&abs(a.s-guideStart.s)<110)place=guideStart;
  $('location').textContent=place.name;
