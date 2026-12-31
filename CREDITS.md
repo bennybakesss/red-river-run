@@ -19,3 +19,5 @@ These come from [Poly Haven](https://polyhaven.com) under [CC0](https://polyhave
 | Stone and planks | stone_brick_wall_001, weathered_brown_planks, weathered_plank_siding | Dimitrios Savva, Rico Cilliers |
 | Shore rocks | tiger_rock | Dario Barresi |
 | Skies | table_mountain_1_puresky, table_mountain_2_puresky, kloofendal_overcast_puresky | Greg Zaal, Jarod Guest |
+
+The trees, shrubs and reeds are original models made in Blender for this game. Their scripts are in [tools/trees](tools/trees).

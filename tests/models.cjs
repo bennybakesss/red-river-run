@@ -34,6 +34,6 @@ for(const id of ['w154198936','w154200184','w154200180','w154200188','w154200185
  let b=SURVEY.buildings.find(p=>p.id===id);check(b&&b.kind==='fort','heritage model '+id);
  drawSurveyBuilding({...b,base:0},()=>{throw Error(id)},()=>{throw Error(id)})
 }
-check(num>1000,'Spark pass');check(FIELDS.length===13,'Blosm pass');check(GROVE.length===336,'Spark bank');
+check(FIELDS.length===13,'Blosm pass');check(TREE_CELLS.length===26&&bounds.length===26&&TREE_WOOD.length===8,'Tree atlas');
 console.log({count,maxSplats,num,floats,meshes,live})
 `)

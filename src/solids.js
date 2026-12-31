@@ -134,7 +134,7 @@ function makeSolids(R){
   if(snow<.5&&!glass&&!vehicle&&id!=7.&&(id>.5||loose)){
    float h=up*1.25-.52+(drift-.5)*.95;
    // Wind packs snow against bark and rough masonry on the north-west side.
-   if(id==6.)h=max(h,dot(face,normalize(vec3(-.72,.25,-.62)))*.55-.36+(drift-.5)*.9+(1.-ao)*.5);
+   if(id==6.)h=max(h,dot(face,normalize(vec3(-.72,.25,-.62)))*.5-.43+(drift-.5)*1.1+(1.-ao)*.4);
    float lie=smoothstep(.1,.24,h);
    n=normalize(mix(n,relief(face,.03*smoothstep(.02,.34,h)*fine),lie));
    snow=lie;

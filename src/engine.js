@@ -181,6 +181,6 @@ function bootGL(gl){
   post.end(f);
   previous={x:cam.x,y:cam.y,z:cam.z,yaw:cam.yaw,pitch:cam.pitch,roll:cam.roll||0,vp:f.vp,focus:cam.focus,cockpit:!!cam.cockpit,time:sim.time}
  }
- async function materials(small){maps=await loadMaterials(G,aniso,small)}
+ async function materials(small){maps=await loadMaterials(G,aniso,small);foliage.prepare()}
  return {mesh,texture,draw,materials}
 }
