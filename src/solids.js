@@ -97,7 +97,7 @@ function makeSolids(R){
    float rust=clamp((1.-c.a)*2.,0.,1.);
    if(layer==1.){
     // Paint is intact in most places. Rust creeps out from the scanned spots where water sits.
-    rust*=smoothstep(.42,.8,broad*.6+patchy*.4)*amount*1.3;
+    rust*=smoothstep(.42,.8,broad*.6+patchy*.4)*amount*.8;
     base=mix(base*mix(vec3(1.),min(k,vec3(1.5)),.35),vec3(.16,.062,.024)*k.g,clamp(rust,0.,.9));
     rough=mix(id>19.5?.42:.48,.85,rust);metal=id>19.5?.55*(1.-rust):0.;
     bump*=.5;
@@ -169,6 +169,7 @@ function makeSolids(R){
    rough=mix(.75,.5,rut);ao=1.-.12*rut;snow=1.;
   }
   if(id==19.&&snow<.5)rough=.62;
+  if(id==21.){float k=1.-snow;rough=mix(rough,.2,k);coat=.55*k;base*=mix(vec3(1.),vec3(.74,.93,1.)*(.7+.5*patchy),k);} // broken river ice
   if(vehicle){
    vec2 q=vec2(partPos.x+partPos.z,world.y+.37*(partPos.x-partPos.z));
    float dust=cloudValue(q*vec2(2.7,3.1))*.5+cloudValue(q*vec2(13.,9.))*.3+cloudValue(q*vec2(43.,31.))*.2*fine;

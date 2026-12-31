@@ -123,10 +123,10 @@ function makeGround(R){
    float ledge=cloudValue(vec2(s*.17+3.,world.y*2.3+1.7*n1))-.5;
    // Only a steep face sheds snow. Rounded lips keep it, and so does the hollow under one.
    float face=smoothstep(.85,.72,N.y+.10*n2)*smoothstep(-.02,.12,N.y);
-   float keep=.15+.34*face+low*(.17*rock+.15*shrub+.05)+.22*dot(N.xz,normalize(solar.xz))*step(.02,steep);
+   float keep=.03+.30*face+low*(.17*rock+.15*shrub+.05)+.22*dot(N.xz,normalize(solar.xz))*step(.02,steep);
    float turf=smoothstep(.12,.5,shrub*(.5+n1)+.25*n2+.1);
    float grit=mix(soil.a,straw.a,turf);
-   float score=keep+.60*n1+.36*n2+.52*ledge*smoothstep(.04,.2,steep)+.62*(grit-.6)-.18*(drift.a-.5)-.11*grain.a;
+   float score=keep+.62*(cloudValue(vec2(s*.055+9.,world.y*.4))-.5)+.60*n1+.36*n2+.52*ledge*smoothstep(.04,.2,steep)+.62*(grit-.6)-.18*(drift.a-.5)-.11*grain.a;
    float aa=.05+min(.25,px*.6);
    bare=smoothstep(.44-aa,.44+aa,score)*smoothstep(.0,.35,face)*smoothstep(1.5,.2,bank);
    vec3 earth=mix(soil.rgb*mix(vec3(1.),vec3(.86,.93,1.02),rock),straw.rgb,turf);

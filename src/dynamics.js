@@ -53,8 +53,9 @@ function createSimulation(world){
      const side=k*.54, reach=k?.88:-1.07,half=k?.095:.32;
      const u=x+dx*side+dz*reach,w=z+dz*side-dx*reach;
      let i=lane*laneSize+b.count*pitch;
-     buf[i]=u-axisX*half;buf[i+1]=.011;buf[i+2]=w-axisZ*half;buf[i+3]=side-half;buf[i+4]=run;
-     buf[i+5]=u+axisX*half;buf[i+6]=.011;buf[i+7]=w+axisZ*half;buf[i+8]=side+half;buf[i+9]=run;
+     const lift=.014+(pt.y?.[lane]||0);
+     buf[i]=u-axisX*half;buf[i+1]=lift;buf[i+2]=w-axisZ*half;buf[i+3]=side-half;buf[i+4]=run;
+     buf[i+5]=u+axisX*half;buf[i+6]=lift;buf[i+7]=w+axisZ*half;buf[i+8]=side+half;buf[i+9]=run;
    }
    b.count++;dirtyMarks=true;
  }
@@ -64,7 +65,7 @@ function createSimulation(world){
    if(last&&d<.32&&abs(angle(a.yaw-last.yaw))<.048)return;
    run+=d;
    const skiYaw=a.yaw+a.steer*(.414-.20*clamp(abs(a.velocity)*.036));
-   const now={x,z,yaw:a.yaw,dx:cos(a.yaw),dz:sin(a.yaw),sx:cos(skiYaw),sz:sin(skiYaw),run};
+   const now={x,z,yaw:a.yaw,dx:cos(a.yaw),dz:sin(a.yaw),sx:cos(skiYaw),sz:sin(skiYaw),run,y:typeof reliefAt==='function'?[[0,-1.07],[-.54,.88],[.54,.88]].map(([u,f])=>reliefAt(a.s+f*a.relativeCos-u*a.relativeSin,a.offset+u*a.relativeCos+f*a.relativeSin)):null};
    if(!batch||batch.count===M||batch.id!==floor(a.s/32)){
      batch=newBlock(a.s);
      if(last)storeMark(batch,last);
@@ -228,6 +229,7 @@ function createSimulation(world){
   a.relativeSin=sin(a.yaw-q.yaw);a.relativeCos=cos(a.yaw-q.yaw);
   if(contact){a.spin=0;a.spinSlip=0;a.transfer=-8*a.impact;}
   suspension(t,a.transfer,turnLag*current,v);
+  if(typeof rideRelief==='function')rideRelief(a,t);
   if(q.s>=END&&!contact){a.finished=true;a.s=END;a.velocity=a.spin=0;a.brake=1;a.throttle=0}
   mark();
   const fling=clamp(abs(a.spin)/28),wheelspin=clamp(abs(a.spinSlip)/5),reverseDir=a.spin<0?-1:1;
@@ -238,7 +240,7 @@ function createSimulation(world){
   // Each grain: x,y,z, velocity, radius, opacity, age, life, seed, clod. Puffs lose
   // their speed to the air and hang. Clods fly on until they land.
   // Heavy going throws more clods, not an ever thicker cloud.
-  const puffs=1.25/(1+dens/t/300);
+  const puffs=1.05/(1+dens/t/240);
   while(dropped>=1){
    dropped--;
    const r=rand()-.5,u=rand(),w=rand(),power=1+1.19*a.powder+.34*abs(a.lean),clod=rand()<puffs?0:1;
@@ -250,7 +252,7 @@ function createSimulation(world){
    const up=((ski?.7+1.5*u:clod?1.3+3.1*u:1.1+2.9*u)+carve*.7*u)*min(1,fling*2+wheelspin)*power;
    const forward=a.velocity*carry-bw*(ski?.3:1);
    dust.push([a.x+m*reach+n*lateral,.05+rand()*.08,a.z-n*reach+m*lateral,sw*n+m*forward,up,sw*m-n*forward,
-    clod?.006+.022*w*w*w:(ski?.12:.17)+.17*w,clod?.55+.4*rand():(ski?.30:.34+.12*len-.12*a.powder)+.28*rand(),0,clod?.75:.9+rand()*(1.1+.7*a.powder),rand(),clod]);
+    clod?.006+.022*w*w*w:(ski?.12:.17)+.17*w,clod?.55+.4*rand():(ski?.30:(.34+.12*len)*(1-.55*a.powder))+.28*rand(),0,clod?.75:.9+rand()*(1.1-.15*a.powder),rand(),clod]);
   }
   if(dust.length>900)dust.splice(0,dust.length-900);
   const calm=exp(-2.7*t);let kept=0;
@@ -300,11 +302,12 @@ function createSimulation(world){
    // Stabilised eye point. Steering stays independent of head rotation.
    const narrow=smooth(1.24,.48,aspect),rear=.238+narrow*.184-.036*sp;
    const shift=clamp(.124*a.counterweight+.038*a.lean,-.14,.14);
-   const y=1.421+.55*a.bounce+.59*a.heave+.43*a.cameraBob+.003*sin(a.time*2.55)-.026*sp;
+   const y=1.421+a.bounce+.59*a.heave+.43*a.cameraBob+.003*sin(a.time*2.55)-.026*sp;
    const yaw=a.yaw+angle(a.cameraYaw-a.yaw)*.24+.026*a.gaze+clamp(pan,-1.58,1.58);
    const headUp=.139+.092*narrow-.042*abs(pan)+tilt;
-   return {cockpit:true,x:a.x+cos(a.yaw)*shift-sin(a.yaw)*rear,z:a.z+sin(a.yaw)*shift+cos(a.yaw)*rear,
-     y,yaw,pitch:-headUp+.21*a.bodyPitch+.18*a.pitch,roll:.13*a.roll+.19*a.bodyRoll-.038*a.lean,
+   const swayX=shift-1.42*sin(a.roll),swayZ=rear+1.42*sin(a.pitch); // ride with the sled as it pitches and rolls on the snow
+   return {cockpit:true,x:a.x+cos(a.yaw)*swayX-sin(a.yaw)*swayZ,z:a.z+sin(a.yaw)*swayX+cos(a.yaw)*swayZ,
+     y,yaw,pitch:-headUp+.21*a.bodyPitch+.5*a.pitch,roll:.5*a.roll+.19*a.bodyRoll-.038*a.lean,
      aspect,fov:1.221+.041*sp+.322*narrow+.086*smooth(1.87,2.53,aspect),shiftX:0,shiftY:0};
   }
   let yaw=a.cameraYaw+(1-f)*(2.385+.042*sin(a.time*.168)),dist=lerp(4.34+thin*.45,5.22+.35*sp,f);
