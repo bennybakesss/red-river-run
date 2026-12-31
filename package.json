@@ -1,0 +1,12 @@
+{
+  "name": "red-river-run",
+  "private": true,
+  "version": "9.0.0",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node build.cjs --check && node tests/route.cjs && node tests/models.cjs && node tests/ride.cjs",
+    "test:controls": "node tests/controls.cjs"
+  },
+  "devDependencies": { "jsdom": "30.0.1" }
+}

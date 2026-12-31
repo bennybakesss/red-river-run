@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.webp binary
+*.png binary
+Red-River-Run-9.html linguist-generated=true -diff
+vendor/* linguist-vendored=true
