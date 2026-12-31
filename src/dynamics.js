@@ -302,13 +302,13 @@ function createSimulation(world){
    // Stabilised eye point. Steering stays independent of head rotation.
    // Helmet camera: a wide lens above and behind the bar, so the hoop, both gloves
    // and the sleeves stay in the picture. Tall screens step back to keep the grips.
-   const narrow=smooth(1.24,.48,aspect),rear=.325+narrow*.20-.030*sp+.012*a.brace;
+   const narrow=smooth(1.24,.48,aspect),rear=.445+narrow*.20-.030*sp+.012*a.brace;
    const shift=clamp(.124*a.counterweight+.038*a.lean,-.14,.14);
    const buzz=(.6*sin(a.time*61)+.4*sin(a.time*83.7))*min(1,sp*1.4),step=min(1,sp*1.6)*sin(a.time*9.1);
-   const y=1.492+a.bounce+.70*a.heave+.43*a.cameraBob+.003*sin(a.time*2.55)-.020*sp+.0011*step+.00035*buzz;
+   const y=1.540+a.bounce+.70*a.heave+.43*a.cameraBob+.003*sin(a.time*2.55)-.020*sp+.0011*step+.00035*buzz;
    const yaw=a.yaw+angle(a.cameraYaw-a.yaw)*.24+.026*a.gaze+clamp(pan,-1.58,1.58);
    const headUp=.205+.055*narrow-.060*abs(pan)+tilt;
-   const swayX=shift-1.49*sin(a.roll),swayZ=rear+1.49*sin(a.pitch); // ride with the sled as it pitches and rolls on the snow
+   const swayX=shift-1.54*sin(a.roll),swayZ=rear+1.54*sin(a.pitch); // ride with the sled as it pitches and rolls on the snow
    return {cockpit:true,x:a.x+cos(a.yaw)*swayX-sin(a.yaw)*swayZ,z:a.z+sin(a.yaw)*swayX+cos(a.yaw)*swayZ,
      y,yaw,pitch:-headUp+.21*a.bodyPitch+.5*a.pitch+.0014*step+.0006*buzz,roll:.5*a.roll+.24*a.bodyRoll-.058*a.lean+.0012*sin(a.time*4.6)*min(1,sp),
      aspect,fov:1.315+.038*sp+.215*narrow-.05*smooth(1.87,2.53,aspect),shiftX:0,shiftY:0};

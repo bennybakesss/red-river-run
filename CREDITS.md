@@ -21,4 +21,4 @@ These come from [Poly Haven](https://polyhaven.com) under [CC0](https://polyhave
 | Sled and rider | brown_leather, leather_red_02, hessian_380 | Rob Tuytel, colormass, Rico Cilliers |
 | Skies | table_mountain_1_puresky, table_mountain_2_puresky, kloofendal_overcast_puresky | Greg Zaal, Jarod Guest |
 
-The trees, shrubs and reeds are original models made in Blender for this game. Their scripts are in [tools/trees](tools/trees). The sled and rider are original, unbranded Blender models, built by [tools/sled](tools/sled).
+The trees, shrubs and reeds are original models made in Blender for this game. Their scripts are in [tools/trees](tools/trees). The sled and rider are original Blender models, built by [tools/sled](tools/sled). The sled represents a 2025 Polaris 550 Voyageur LXT NorthStar Edition. Its shape was measured from photographs and published specifications, and its lettering was redrawn for this game. No Polaris artwork, photographs or CAD data are included. Polaris, Voyageur and NorthStar are trademarks of Polaris Industries Inc. This game is not affiliated with or endorsed by Polaris.

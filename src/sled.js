@@ -1,7 +1,7 @@
 // Snowmobile and rider. The meshes are modelled and baked offline (assets/bin/sled/sled.bin);
 // this file places them on the moving frame: steering, arms, linkage, skis, track and dash.
 // Flat colours for the ice reflection, in the order of the material ids in the mesh file.
-const SLED_COLOURS=[0xa81519,0x23252a,0x1b1c1f,0xb4b9bd,0x26282b,0x2a2725,0x242322,0x9c211a,0x212227,0x22242a,0x1c1e22,0x5a3010,0x242426,0xd0261c,0xc6ccd0,0x35383c,0x20262c,0xc02418];
+const SLED_COLOURS=[0xa3a6a8,0x23252a,0x1b1c1f,0xb4b9bd,0x26282b,0x2a2725,0x242322,0x9c211a,0x212227,0x22242a,0x1c1e22,0x5a3010,0x242426,0xd0261c,0xc6ccd0,0xb3b7ba,0x20262c,0xc02418,0x2c2f33,0x59616b,0xe6e8ea,0xf0ab16,0xe2701a,0x2450b0,0xcdbf82,0xd5dade,0xb9bdc1];
 function readSled(buffer){
  const v=new DataView(buffer),n=v.getUint32(0,true),head=JSON.parse(String.fromCharCode(...new Uint8Array(buffer,4,n))),base=4+n;
  return head.map(e=>{
@@ -24,7 +24,7 @@ function makeSled(){
  const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],scale=(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
   dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],unit=a=>scale(a,1/(hypot(...a)||1));
  const group=(parent,x=0,y=0,z=0)=>{const g=new T.Group();g.position.set(x,y,z);if(parent)parent.add(g);return g};
- const root=group(),chassis=group(root),steering=group(chassis,0,.986,-.217),torso=group(chassis,0,.744,.256),head=group(torso,0,.682,-.122),flap=group(chassis,0,.545,1.407);
+ const root=group(),chassis=group(root),steering=group(chassis,0,.986,-.107),torso=group(chassis,0,.905,.400),head=group(torso,0,.682,-.122),flap=group(chassis,0,.592,1.600);
  const runner=[-1,1].map(s=>group(root,s*.54,0,-.88)),pair=()=>[-1,1].map(()=>group(chassis));
  const near=pair(),nearUpper=pair(),far=pair(),upper=pair(),treadB=group(root),treadT=group(root),lamp=group(chassis);
  // Rider view shows the finely modelled controls, gloves and sleeves. Everything
@@ -38,8 +38,8 @@ function makeSled(){
    for(const k of ['position','normal','color'])g.setAttribute(k,new T.BufferAttribute(d[k],3));
    g.setIndex(new T.BufferAttribute(d.index,1));sledUpload?.(g,d)
   }
-  const glass=d.name==='glass',m=new T.Mesh(g,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide,metalness:.05,roughness:.6,transparent:glass,opacity:glass?.42:1,depthWrite:!glass}));
-  if(flip)m.scale.x=-1;parent.add(m);
+  const glass=d.name.startsWith('glass'),m=new T.Mesh(g,new T.MeshStandardMaterial({color:0xffffff,vertexColors:true,side:T.DoubleSide,metalness:.05,roughness:.6,transparent:glass,opacity:glass?.22:1,depthWrite:!glass}));
+  m.name=d.name;m.userData.lod=d.lod;if(flip)m.scale.x=-1;parent.add(m);
   if(d.lod===1)closeUp.push(m);else if(d.lod===2)outside.push(m);
   return m
  }
@@ -59,22 +59,22 @@ function makeSled(){
   const g=group(root);place(g,parts[spring?'u_shock':'u_rod'],false);g.scale.x=g.scale.z=r;ties.push({side,fixed,mobile,g})
  }
  for(const s of [-1,1]){
-  link(0,[s*.108,.468,.46],[s*.108,.124,.21],.017);link(0,[s*.112,.448,.69],[s*.112,.136,.81],.016);
-  link(0,[s*.106,.392,1.055],[s*.106,.132,.87],.012);link(0,[s*.065,.39,.811],[s*.065,.15,.49],.015,true);
-  for(const h of [.197,.285])for(const z of [-1.034,-.62])link(s,[s*.163,h+.040,z],[s*.525,h,-.886],.0125);
-  link(s,[s*.188,.262,-.649],[s*.522,.237,-.846],.008);link(s,[s*.268,.600,-.766],[s*.500,.218,-.878],.016,true);
+  link(0,[s*.108,.50,.52],[s*.108,.13,.27],.017);link(0,[s*.112,.50,.90],[s*.112,.14,1.02],.016);link(0,[s*.065,.50,.95],[s*.065,.15,.62],.017,true);
+  link(s,[s*.185,.392,-.93],[s*.475,.325,-.880],.0125);link(s,[s*.185,.362,-.58],[s*.475,.322,-.872],.0125);
+  link(s,[s*.150,.262,-.94],[s*.500,.205,-.875],.0145);link(s,[s*.150,.248,-.54],[s*.500,.205,-.855],.0145);
+  link(s,[s*.200,.262,-.683],[s*.475,.205,-.775],.007);link(s,[s*.215,.575,-.705],[s*.435,.262,-.835],.0175,true);
  }
  function align(o,a,b,length){
   const d=sub(b,a),len=hypot(...d)||1;
   o.position.set(...a);o.scale.y=len/length;o.rotation.z=-asin(max(-1,min(1,d[0]/len)));o.rotation.x=atan2(d[2],d[1])
  }
  // Grip centre and rider-view elbow, as modelled.
- const arm=.294,grip=[.33664,1.14048,-.16988],elbowNear=[.495,1.205,.075],reachNear=.29868,pivotZ=-.217;
+ const arm=.294,grip=[.3228,1.14048,-.06212],elbowNear=[.485,1.225,.185],reachNear=0.30744,pivotZ=-.107;
  let lastTime=0,phase=0,setDisplay;
  function installExtras(){
-  // Small liquid crystal panel let into the bar pad. x right, y up the panel.
+  // Liquid crystal display in the gauge housing on the dash. x right, y up the panel.
   if(setDisplay)return;
-  const dash=group(steering,0,.133,.006),panel=group(dash,0,.0246,-.0035),face=group(panel);dash.rotation.x=.72;closeUp.push(face);
+  const dash=group(chassis,.022,1.047,-.318),panel=group(dash,-.022,.0142,-.010),face=group(panel);dash.rotation.x=.92;panel.scale.set(1.04,1,1.42);closeUp.push(face);
   function plate(parent,rects,colour,lift){
    const p=[],n=[],c=[],q=[(colour>>16)/255,(colour>>8&255)/255,(colour&255)/255];
    for(const [x,y,w,h,k=0] of rects){
@@ -120,12 +120,12 @@ function makeSled(){
    align(g,side?add(mobile,[0,runner[side>0?1:0].position.y,0]):mobile,hi,1)
   }
   const rebound=state.rebound||0,brace=state.brace||0,flex=.023*sin(time*19)+.014*sin(time*32.73)+.016*sin(time*8.52);
-  flap.rotation.x=-.464-v*.127+v*flex-(state.spinSlip||0)*.009+rebound*.107;
+  flap.rotation.x=-.60-v*.127+v*flex-(state.spinSlip||0)*.009+rebound*.107;
   lampMesh.material.level=brake>.08?3.2:.9;
   // The hips stay planted and the shoulders wind up against the bars.
   const twist=state.shoulder??lean,shift=state.counterweight??lean,look=state.gaze??steer,breath=.0065*sin(time*1.65)+.004*sin(time*2.04);
   const pitch=-.024-.102*v-.035*throttle-.062*brace-.48*pitchBody-breath+.035*rebound,roll=-.163*shift-.146*twist-.52*rollBody,yaw=-.155*twist;
-  torso.position.set(.051*shift,.744-.29*bounce+.016*(state.rough||0)-.019*rebound,.256-.024*brace-.016*abs(shift));
+  torso.position.set(.051*shift,.905-.29*bounce+.016*(state.rough||0)-.019*rebound,.400-.024*brace-.016*abs(shift));
   torso.rotation.x=pitch;torso.rotation.y=yaw;torso.rotation.z=roll;
   head.rotation.y=-.305*look+.026*sin(time*1.22)*(1-v);head.rotation.z=-roll*.58-.41*rollBody;head.rotation.x=-pitch*.69-.018*brace+.021*sin(time*2.8)-.024*rebound;
   const ca=cos(angle),sa=sin(angle);

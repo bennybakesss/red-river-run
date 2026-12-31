@@ -61,10 +61,13 @@ function makeSledLook(R){
   float dist=length(rel);vec3 V=-rel/dist,world=eye+rel;
   vec3 N=normalize(norm),P=normalize(partNorm);int m=int(kind+.5);
   vec3 face=cross(dFdx(rel),dFdy(rel));if(dot(N,face)*dot(face,V)<0.){N=-N;P=-P;}
-  if(m==16){ // tinted deflector
+  if(m==16){ // clear windshield and lamp lens
    float f=.04+.96*pow(1.-max(dot(N,V),0.),5.);
-   vec3 g=vec3(.012)*ambient(N)+skyMirror(reflect(-V,N),.05)*f+sunColor*max(dot(N,solar),0.)*sunSpec(N,V,.12,vec3(.04))*(1.-shade);
-   pix=vec4(film(g/(.5+.5*f)),.5+.5*f);return;
+   // Faint grey tint, a film of frost that thickens low down, reflections on top.
+   float fr=texture(nt,part.xy*vec2(1.7,1.3)).g*.6+texture(nt,part.xy*vec2(6.1,5.3)).r*.4;
+   float frost=.20*smoothstep(.42,.80,fr)*(1.-smoothstep(1.0,1.28,part.y));
+   vec3 g=vec3(.012)*ambient(N)+frost*vec3(.7)*(ambient(N)+sunColor*.12*(1.-shade))+skyMirror(reflect(-V,N),.05)*f+sunColor*max(dot(N,solar),0.)*sunSpec(N,V,.12,vec3(.04))*(1.-shade);
+   float a=clamp(.15+frost+.85*f,0.,1.);pix=vec4(film(g/a),a);return;
   }
   float open=ao;vec3 n=N;
   if(fine>.5&&bakeUv.x+bakeUv.y>.0001){
@@ -74,8 +77,8 @@ function makeSledLook(R){
   vec3 al=vec3(.02);float rough=.6,metal=0.,coat=0.,layer=1.,size=.09,depth=.0,wear=0.,fuzz=0.;
   float blot=texture(nt,part.xz*.021+part.y*vec2(.017,.011)).r,g1=speck(part*1.9),g2=speck(part*5.3+.37);
   blot=blot*.6+.4*texture(nt,part.zy*.071+part.x*.05).b;
-  if(m==0){al=vec3(.40,.0085,.009);rough=.42;coat=1.;}
-  else if(m==1){al=vec3(.027,.028,.030);rough=.47;depth=.42;size=.085;wear=1.;}
+  if(m==0){al=vec3(.345,.355,.36);rough=.46;coat=.55;}
+  else if(m==1){al=vec3(.040,.041,.044);rough=.50;depth=.42;size=.085;wear=1.;}
   else if(m==2){al=vec3(.020);rough=.62;depth=.30;size=.12;wear=.7;}
   else if(m==3){al=vec3(.56,.57,.58);rough=.34;metal=1.;depth=.10;size=.2;}
   else if(m==4){al=vec3(.024,.025,.026);rough=.34;depth=.10;size=.07;wear=1.3;}
@@ -86,11 +89,20 @@ function makeSledLook(R){
   else if(m==9){al=vec3(.017,.018,.021);rough=.76;layer=2.;depth=.55;size=.045;fuzz=.4;}
   else if(m==10){al=vec3(.014,.0145,.016);rough=.38;coat=1.;}
   else if(m==11){al=vec3(.03,.012,.004);rough=.12;coat=1.6;}
-  else if(m==12){al=vec3(.018);rough=.52;layer=0.;depth=.45;size=.13;wear=.4;}
+  else if(m==12){al=vec3(.026);rough=.52;layer=0.;depth=.45;size=.13;wear=.4;}
   else if(m==13){pix=vec4(film(vec3(1.6,.05,.02)*lampGlow+.03),0.);return;}
-  else if(m==14){pix=vec4(film(vec3(3.4,3.6,4.)*(.10+.9*pow(max(dot(N,V),0.),3.))*(.6+.4*cos(part.x*420.))/exposure),0.);return;}
-  else if(m==15){al=vec3(.030,.031,.033);rough=.44;depth=.12;size=.12;wear=1.;}
+  else if(m==14){pix=vec4(film(vec3(4.2,3.7,2.9)*(.10+.9*pow(max(dot(N,V),0.),3.))*(.6+.4*cos(part.x*420.))/exposure),0.);return;}
+  else if(m==15){al=vec3(.60,.61,.62);rough=.40;metal=1.;depth=.10;size=.16;}
   else if(m==17){al=vec3(.50,.022,.012);rough=.40;coat=.4;}
+  else if(m==18){al=vec3(.026,.028,.032);rough=.55;}
+  else if(m==19){al=vec3(.095,.115,.145);rough=.52;}
+  else if(m==20){al=vec3(.72);rough=.5;}
+  else if(m==21){al=vec3(.88,.40,.012);rough=.32;coat=.7;}
+  else if(m==22){al=vec3(.76,.17,.012);rough=.5;}
+  else if(m==23){al=vec3(.018,.075,.40);rough=.3;coat=1.;}
+  else if(m==24){al=vec3(.58,.50,.22);rough=.35;coat=.6;}
+  else if(m==25){al=vec3(.82,.83,.84);rough=.12;metal=1.;}
+  else if(m==26){al=vec3(.50,.51,.52);rough=.50;metal=1.;depth=.12;size=.12;}
   float close=1.-smoothstep(1.4,5.5,dist),cav=1.;
   if(depth>0.&&close>0.){vec3 g=detail(part,P,layer,size,depth*close,cav);n=normalize(n+normalize(mat3(model)*P)*0.+mat3(model)*g);cav=mix(1.,cav,.55*close);}
   // Rubbed edges, dust and dried frost keep black parts from reading as holes.
@@ -103,7 +115,7 @@ function makeSledLook(R){
   float corner=clamp((1.-open)*1.35,0.,1.)*smoothstep(.30,.80,up);
   float lodged=smoothstep(.66,.90,corner*(.30+.62*snowLoad)+.30*blot+.26*g1+.06*snowLoad-(m==0?.12:0.));
   float snow=clamp(fl*(m==0||m==10||m==11?.35:.85)+lodged,0.,1.);
-  if(m==11||m==3)snow*=.4;
+  if(m==11||m==3||m==25)snow*=.4;
   float self=0.;
   if(contactOrigin.z>0.)self=trackShade(world+N*.018+solar*.012);
   float shadow=1.-(1.-shade)*(1.-self),nl=max(dot(n,solar),0.),nv=max(dot(n,V),0.);

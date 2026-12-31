@@ -245,7 +245,7 @@ body.driving #display{display:none}
 }
 @media(max-aspect-ratio:4/5) and (max-width:430px){
  #model{display:block;top:calc(var(--top) + 23px);bottom:auto;left:var(--left);right:auto;pointer-events:none;text-align:left}
- #model small{display:none}
+ #model small,#model span{display:none}
  #model strong{font-size:10px;font-style:normal;letter-spacing:.086em;font-weight:600;margin-left:36px;opacity:.9}
  #model strong:after{display:none}
 }
@@ -385,7 +385,7 @@ body.scenery #hud :is(#trip,#instruments,#clock,#pass,#guide){display:none!impor
   <div id="actions"><button class="primary" id="start">Start ride <i data-icon="arrow"></i></button><button class="sub" id="controls"><i data-icon="controls"></i>Controls</button></div>
  </div>
  <div id="facts"><button id="weather" title="Change the weather" aria-label="Flurries. Switch to low sun"></button><span class="divider"></span><button id="map"><i data-icon="fold"></i>Checkpoints</button><span class="divider"></span><button id="chasePick"><i data-icon="camera"></i><span id="chaseMode">Classic chase</span></button></div>
- <div id="model"><small>YOUR SLED</small><strong>TRAIL SNOWMOBILE</strong></div>
+ <div id="model"><small>YOUR SLED</small><strong><span>2025 </span>POLARIS <span>550 </span>VOYAGEUR LXT</strong><small>NORTHSTAR EDITION</small></div>
 </div>
 <div id="hud" class="screen" hidden>
  <div id="trip"><canvas id="radar" width="300" height="300" aria-label="Nearby river bends, oriented in the direction of travel"></canvas><div id="tripinfo"><div id="location">Lockport</div><div id="progress"><b></b></div><div id="distance"></div><div id="terrain">Packed snow</div></div></div>
