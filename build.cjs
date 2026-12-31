@@ -20,7 +20,7 @@ function embed(folder, extension) {
   return JSON.stringify(out);
 }
 const modules = [
-  'look', 'sky', 'shadows', 'ice', 'snow', 'solids', 'foliage', 'spray', 'post',
+  'look', 'sky', 'shadows', 'ice', 'snow', 'solids', 'sledlook', 'foliage', 'spray', 'post',
   'materials', 'engine', 'mapdata', 'channel', 'poi', 'inspect', 'building-model',
   'landings', 'shore-profile', 'grove', 'terrain', 'places', 'sled', 'dynamics',
   'timing', 'guide'

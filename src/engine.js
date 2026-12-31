@@ -110,7 +110,7 @@ function bootGL(gl){
  }
  function lightProjection(p){const [x,y,z]=winterLights[weatherIndex];p.u('shadowDir',-x/y,-z/y)}
  const R={G,program,mesh,texture,common,putGeometry,lightProjection};
- const post=makePost(R),sun=makeShadows(R),sky=makeSky(R),groundPass=makeGround(R),solid=makeSolids(R),foliage=makeFoliage(R),spray=makeSpray(R);
+ const post=makePost(R),sun=makeShadows(R),sky=makeSky(R),groundPass=makeGround(R),solid=makeSolids(R),foliage=makeFoliage(R),spray=makeSpray(R),sledLook=makeSledLook(R);
  const pool=G.createFramebuffer(),mirror=G.createTexture(),zMirror=G.createTexture();
  const reflectionSize=640;
  function attachPoolTexture(tex,unit,depth){
@@ -191,10 +191,11 @@ function bootGL(gl){
   if(!cam.focus){
    // Leave the entire rider present in the ice reflection and shadow pass.
    if(cam.cockpit)ride.torso.visible=false;
-   solid.u('own',1);object(ride.root,pose,trans);solid.u('own',0);
+   if(sledLook)sledLook.draw(f,trans);else{solid.u('own',1);object(ride.root,pose,trans);solid.u('own',0)}
    ride.torso.visible=true
   }
   G.enable(G.BLEND);G.depthMask(false);
+  use(solid);solid.u('own',0);
   for(const [o,m] of trans)drawObject(o,m);
   spray.draw(f);
   G.depthMask(true);
