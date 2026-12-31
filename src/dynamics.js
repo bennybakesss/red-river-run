@@ -1,8 +1,8 @@
 // Fixed-step vehicle dynamics. No course tangent enters the steering model.
 function createSimulation(world){
- const state={time:0},a=state,dust=[],flurry=[],rand=seed(627776);
+ const state={time:0},a=state,dust=[],rand=seed(627776);
  let turnLag=0,dropped=0;
- for(let i=0;i<5300;i++)flurry.push([rand()*48,rand()*17,rand()*48,rand(),rand()]);
+ let sent=new Float32Array(11*256);
  // Heights and slip are deterministic at a given place. The renderer uses
  // this same low-frequency ice field. Packed grooves follow the three sets of
  // track impressions instanced in the snow shader.
@@ -235,32 +235,62 @@ function createSimulation(world){
   a.buildup=clamp(a.buildup+dens*.000064-t*len*.003);
   dropped+=dens;
   const m=sin(a.yaw),n=cos(a.yaw);
+  // Each grain: x,y,z, velocity, radius, opacity, age, life, seed, clod. Puffs lose
+  // their speed to the air and hang. Clods fly on until they land.
+  // Heavy going throws more clods, not an ever thicker cloud.
+  const puffs=1.25/(1+dens/t/300);
   while(dropped>=1){
-   const r=rand()-.5,u=rand(),power=(1+1.19*a.powder+.34*abs(a.lean)),w=rand();
-   const ski=rand()<.31&&v>2.1;
-   const lateral=ski?(r<0?-.54:.54)+r*.16:r*.41;
-   const reach=ski?.65:reverseDir<0?.10:-1.27;
-   const x=a.x+m*reach+n*lateral,z=a.z-n*reach+m*lateral;
-   const bw=(1.7+rand()*abs(a.spin)*.26)*reverseDir;
-   const sw=r*(ski?6.1:4.8)*power+a.slip*v*.45;
-   const up=(1.24+u*2.26)*min(1,fling*2+wheelspin)*power*(ski?.64:.95);
-   dust.push([x,.058+rand()*.09,z,sw*n+m*(a.velocity*.45-bw)+.25,up,sw*m-n*(a.velocity*.45-bw),.026+w*w*(ski?.184:.32),.31+rand()*.49,0]);dropped--;
+   dropped--;
+   const r=rand()-.5,u=rand(),w=rand(),power=1+1.19*a.powder+.34*abs(a.lean),clod=rand()<puffs?0:1;
+   const carve=min(1,abs(a.lean)*len*1.5),ski=v>2.1&&rand()<.22+.26*carve;
+   const side=ski?(rand()<.5+.38*a.lean?-1:1):0;
+   const lateral=ski?side*.54+r*.12:r*.41,reach=ski?.75+rand()*.75:reverseDir<0?.10:-1.22-rand()*.25;
+   const bw=(1.2+rand()*abs(a.spin)*.22)*reverseDir,carry=clod?.45:ski?.82:.74;
+   const sw=(ski?side*(1.1+2.9*carve+1.5*u)*min(1,v/9):r*4.6)*power+a.slip*v*.45;
+   const up=((ski?.7+1.5*u:clod?1.3+3.1*u:1.1+2.9*u)+carve*.7*u)*min(1,fling*2+wheelspin)*power;
+   const forward=a.velocity*carry-bw*(ski?.3:1);
+   dust.push([a.x+m*reach+n*lateral,.05+rand()*.08,a.z-n*reach+m*lateral,sw*n+m*forward,up,sw*m-n*forward,
+    clod?.006+.022*w*w*w:(ski?.12:.17)+.17*w,clod?.55+.4*rand():(ski?.30:.34+.12*len-.12*a.powder)+.28*rand(),0,clod?.75:.9+rand()*(1.1+.7*a.powder),rand(),clod]);
   }
-  for(let i=dust.length-1;i>=0;i--){let p=dust[i];p[0]+=p[3]*t;p[1]+=p[4]*t;p[2]+=p[5]*t;p[4]-=7.45*t;p[8]+=t;if(p[1]<0||p[8]>.76)dust.splice(i,1)}
+  if(dust.length>900)dust.splice(0,dust.length-900);
+  const calm=exp(-2.7*t);let kept=0;
+  for(const p of dust){
+   p[8]+=t;
+   if(p[11])p[4]-=8.6*t;else{p[3]=.9+(p[3]-.9)*calm;p[4]=-.16+(p[4]+.16)*calm;p[5]=.36+(p[5]-.36)*calm}
+   p[0]+=p[3]*t;p[1]+=p[4]*t;p[2]+=p[5]*t;
+   if(p[8]>=p[9]||p[11]&&p[1]<0)continue;
+   if(p[1]<.04)p[1]=.04;
+   dust[kept++]=p;
+  }
+  dust.length=kept;
  }
+ // Snow thrown by the sled, for spray.js: x,y,z,radius | opacity, age 0-1, seed, clod | velocity.
+ // 'snow' asks for the falling flakes, 'light' for the phone version of both.
+ const fract=x=>x-floor(x);
  function particles(cam,light){
-  let values=[],time=a.time,mod=(x,n)=>x-floor(x/n)*n;
-  let n=sunlit?0:light?3650:4720;
-  for(let i=0;i<n;i++){
-   let f=flurry[i],x=mod(f[0]+time*.69+sin(f[2]+time*.48)*.52+sin(time*.53)*1.1+sin(time*.21)*1.64-cam.x,48)-24,z=mod(f[2]+time*.28+sin(f[0]+time*.36)*.43+sin(time*.31)*.49-cam.z,48)-24;
-   if(x*sin(cam.yaw)-z*cos(cam.yaw)<.62)continue;
-   let y=mod(f[1]-time*(.72+f[3]*.82),17)-1;
-   if(y<.025)continue;
-   let size=(.014+f[4]*f[4]*.053)*min(1,(x*x+z*z)*.13+.37);
-   values.push(cam.x+x,y,cam.z+z,size,.27+f[3]*.59)
+  const need=dust.length*11;if(sent.length<need)sent=new Float32Array(need*2);
+  let k=0;const sx=sin(cam.yaw),sz=-cos(cam.yaw);
+  if(!cam.focus)for(let i=0;i<dust.length;i++){
+   const p=dust[i];
+   if(light&&p[10]<.45)continue;
+   if((p[0]-cam.x)*sx+(p[2]-cam.z)*sz<-.4)continue;
+   const q=p[8]/p[9],fade=p[11]?1-q*q:min(1,p[8]*22)*(1-q)**1.35;
+   sent[k]=p[0];sent[k+1]=p[1];sent[k+2]=p[2];sent[k+3]=p[11]?p[6]:p[6]+(.62+1.1*p[6])*sqrt(p[8])*1.2;
+   sent[k+4]=p[7]*fade*(light&&!p[11]?1.5:1);sent[k+5]=q;sent[k+6]=p[10];sent[k+7]=p[11];
+   sent[k+8]=p[3];sent[k+9]=p[4];sent[k+10]=p[5];k+=11
   }
-  if(!cam.focus)for(let p of dust)values.push(p[0],p[1],p[2],-p[6]*(1+3.65*p[8]),p[7]*(1-p[8]/.76));
-  return values
+  // Wisps lifted off the river by the wind. They repeat in a 64 m square that follows the camera.
+  const wisps=cam.focus?0:light?14:26,span=64;
+  if(sent.length<k+wisps*11){const grown=new Float32Array((k+wisps*11)*2);grown.set(sent);sent=grown}
+  for(let i=0;i<wisps;i++){
+   const g=fract(i*.618034),e=fract(i*.754878+.31),b=fract(i*.569840+.17),beat=a.time*(.11+.07*b)+g,q=fract(beat);
+   const x=fract((e*span+a.time*(3.1+b*2)-cam.x)/span+floor(beat)*.37)*span-span/2,z=fract((g*span+a.time*(1.2+b)-cam.z)/span+floor(beat)*.61)*span-span/2,d=hypot(x,z);
+   if(d>span/2||x*sx+z*sz<.3)continue;
+   sent[k]=cam.x+x;sent[k+1]=.12+.5*b*q;sent[k+2]=cam.z+z;sent[k+3]=.55+1.5*b*(.4+q);
+   sent[k+4]=(sunlit?.24:.34)*sin(q*PI)*smooth(span/2,span*.34,d);sent[k+5]=.35+.5*q;sent[k+6]=e;sent[k+7]=0;
+   sent[k+8]=sent[k+9]=sent[k+10]=0;k+=11
+  }
+  const out=sent.subarray(0,k);out.snow=true;out.light=!!light;return out
  }
  function camera(aspect,t=1,pan=0,tilt=0){
   let thin=1-smooth(.65,1.46,aspect),low=clamp((aspect-2)*1.24);

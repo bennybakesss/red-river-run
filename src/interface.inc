@@ -376,8 +376,9 @@ function showHud(){
 function size(){
  let w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;
  const high=displayMode==='high',fast=displayMode==='smooth';
- const cap=high?(touch?3360000:6400000):fast?(touch?1350000:2080000):(touch?2360000:4180000);
- let density=min(max(1,devicePixelRatio||1),high?2.4:fast?1.4:2,sqrt(cap/(w*h)))*(mode==='ride'?auto:1);
+ // Pixels in the scene buffer. The film pass sharpens, so more adds little.
+ const cap=high?(touch?1600000:5000000):fast?(touch?1200000:2080000):(touch?1400000:3350000);
+ let density=min(max(1,devicePixelRatio||1),fast?1.4:2,sqrt(cap/(w*h)))*(mode==='ride'?auto:1);
  quality=fast?1.29:high?.94:(touch||auto<.9?1.14:1);
  canvas.width=round(w*density);canvas.height=round(h*density);dirty=false
 }
