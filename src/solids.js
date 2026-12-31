@@ -1,193 +1,237 @@
-// Buildings, bridges, vehicles, props, bark, roads and the sled. The integer part of colour.r*.5 is the finish id.
+// Buildings, bridges, vehicles, props, bark and roads in linear, physically based light.
+// The integer part of colour.r*.5 is the finish id. The fraction, green and blue are the sRGB paint colour.
+//  0 plain (material settings)  1 cut limestone   2 brick        3 lap siding     4 ribbed metal  5 window glass
+//  6 bark                       7 snow road       8 car paint    9 chrome        10 car glass    11 rubber
+// 12 concrete                  13 painted steel  14 rusted steel 15 boards       16 snow         17 shingles
+// 18 rock                      19 paint, canvas  20 zinc        22 lit window    23 upright boards
+// Scans from Poly Haven (CC0), stored divided by their mean so the vertex colour keeps each building's identity.
+const SOLID_SCANS=['dirty_concrete','rusty_metal_02','rusty_metal_04','brick_wall_09','stone_brick_wall_001','weathered_plank_siding',
+ 'weathered_brown_planks','roof_slates_03','box_profile_metal_sheet','bark_brown_02','tiger_rock','snow_02'];
+// Choose a finish for a plain 0xRRGGBB colour. ny is the height of the face normal, kind the sort of structure.
+function solidFinish(c,ny=0,kind=''){
+ if(c>0xffffff)return c>>>24;
+ const r=c>>16,g=(c>>8)&255,b=c&255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),lum=.3*r+.59*g+.11*b,sat=(mx-mn)/(mx||1);
+ if(c===0x374b5b)return 5;
+ if(c===0x8e4b32||c===0x66534a)return 14;
+ if(lum>=184&&b>=r+5&&sat<.2)return c===0xf5f7fc&&ny<.25?19:16;
+ if(mn>=192)return kind==='ship'?13:19;
+ if(r>b+5){
+  if(sat<.25)return kind==='quay'?(lum<130?14:12):kind==='building'?19:12;
+  if(sat>.66||g<.5*r)return kind==='ship'?13:19;
+  if(kind==='bridge'&&c!==0x64473a&&c!==0x483e36)return 12;
+  return kind==='quay'?14:lum<152?15:19
+ }
+ if(lum<44)return 19;
+ if(sat<.13&&lum>=112)return 20;
+ return 13
+}
 function makeSolids(R){
  const {program,common}=R;
- return program(common+`
+ // Registered here because materials.js follows this module in the bundle.
+ MATERIAL_SETS.push({name:'solidColor',srgb:true,files:SOLID_SCANS.map(n=>'solids/'+n+'_c')},{name:'solidData',files:SOLID_SCANS.map(n=>'solids/'+n+'_d')});
+ const p=program(common+`
  layout(location=0) in vec3 pos;
  layout(location=1) in vec3 nor;
  layout(location=2) in vec3 colour;
- uniform mat4 model;out vec3 partPos;out vec3 world,norm,albedo;flat out float finish;
+ uniform mat4 model;
+ out vec3 partPos,toEye,norm,partNorm,albedo;flat out float finish;
  void main(){
- vec4 m=model*vec4(pos,1.);partPos=pos;world=m.xyz;norm=transpose(inverse(mat3(model)))*nor;finish=floor(colour.r*.5);albedo=colour-vec3(2.*finish,0.,0.);gl_Position=vp*m;
+ vec4 m=model*vec4(pos,1.);partPos=pos;partNorm=nor;toEye=eye-m.xyz;norm=transpose(inverse(mat3(model)))*nor;
+ finish=floor(colour.r*.5);albedo=colour-vec3(2.*finish,0.,0.);gl_Position=vp*m;
  }`,common+`
- in vec3 partPos;in vec3 world,norm,albedo;flat in float finish;out vec4 pix;
+ in vec3 partPos,toEye,norm,partNorm,albedo;flat in float finish;out vec4 pix;
  uniform vec3 tint;uniform vec4 surface;uniform float own; // own=1 for the sled, which motion blur skips
- uniform vec3 emit;float layBark(vec2 uv){return texture(nt,uv/512.).r-.5;}
+ uniform vec3 emit;
+ uniform mediump sampler2DArray solidColor,solidData;
+ // Tilt a normal by the screen-space slope of a height in metres.
+ vec3 relief(vec3 n,float h){
+  vec3 dx=dFdx(toEye),dy=dFdy(toEye),a=cross(dy,n),b=cross(n,dx);float k=dot(dx,a);
+  return normalize(abs(k)*n-sign(k)*(dFdx(h)*a+dFdy(h)*b)+n*1e-9);
+ }
+ // What a glossy upright surface sees: sky, a dark line of trees along the bank, and lit snow below.
+ vec3 surroundings(vec3 r,float rough){
+  float a=atan(r.x,r.z),trees=.045+.05*cloudValue(vec2(a*9.,3.))+.03*cloudValue(vec2(a*41.,7.));
+  vec3 snow=.8*(ambient(vec3(0.,1.,0.))+sunColor*solar.y*.8);
+  float soft=.012+.3*rough;
+  vec3 c=mix(skyMirror(r,rough),fogColor*.16,(1.-smoothstep(trees-soft,trees+soft,r.y))*.85);
+  return mix(snow,c,smoothstep(-.03-soft,.0,r.y));
+ }
  void main(){
-  vec3 e=eye-world;float d=length(e);vec3 v=e/d;
+  float d=length(toEye);vec3 v=toEye/d,world=eye-toEye;
   vec3 n=norm*inversesqrt(max(.000001,dot(norm,norm)));if(dot(n,v)<0.)n=-n;
-  vec3 l=solar;
-  float ndl=dot(n,l);
-  float hemi=.76+.21*n.y+.125*ndl+.056*max(0.,-n.y);
-  float metal=surface.x;float gloss=1.-surface.y;
-  float fres=pow(clamp(1.-dot(n,v),0.,1.),3.);
-  vec3 refl=reflect(-v,n);float skyLight=smoothstep(-.12,.29,refl.y);
-  float shine=pow(max(dot(n,normalize(l+v)),0.),8.+gloss*66.);
-  vec3 base=albedo*tint;
-  float shadow=cover(world);
-  shadow=max(shadow,.84*trackShade(world));
-  vec3 c=base*hemi*vec3(1.005,1.01,1.026);
-  float grit=texture(nt,world.xz*.035+world.y*vec2(.019,.088)).r-.5;
-  float weave=texture(nt,world.xz*.334+world.y*vec2(.133,.148)).g-.5;
-  float stone=texture(nt,(world.xz+world.y*.791)*.006).b-.5;
-  float grain=(.062*grit+.047*weave+.084*stone)*surface.y;
-  c+=grain*(.13+c)*smoothstep(2.3,9.,d);
-  // Mineral streaks on porous walls, less pronounced near the top.
-  float upright=1.-smoothstep(.14,.62,abs(n.y));
-  float wet=(.5-texture(nt,(world.xz*1.22+vec2(world.y*.046,-world.y*.071))/512.).r);
-  c+=vec3(.051,.046,.043)*upright*wet*surface.y*smoothstep(5.,22.,d);
-  c-=vec3(.082,.065,.045)*upright*surface.y*(1.-smoothstep(.06,3.6,world.y+wet*.8));
-  c+=weave*.023*surface.y*(1.-smoothstep(4.,12.,d));
-  c*=1.-shadow*vec3(.164,.132,.104);
-  vec3 rim=mix(vec3(1.),vec3(1.0000000,0.7885684,0.5979244),.59)*max(0.,dot(refl,l));
-  c+=rim*(.033+metal*.14)*gloss;
-  c+=vec3(.056,.067,.087)*pow(max(0.,-n.y),2.)*.46;
-  c+=vec3(.74,.84,.97)*((.027+.151*gloss+.24*metal)*skyLight*(.31+.69*fres)+(.078+.23*gloss)*fres+(.06+.43*gloss)*shine);
-  c*=1.-.23*(1.-smoothstep(.01,.47,world.y));
-  // Metre-scale finishes. Filter each course as it approaches one pixel.
-  if(finish>.5&&finish<7.5){
-    vec2 tangent=normalize(vec2(norm.z+1.e-6,-norm.x));
-    vec2 uv=vec2(dot(world.xz,tangent),world.y);
-    vec2 fp=max(fwidth(uv),vec2(.002));
-    float stria=texture(nt,uv*vec2(.035,.139)).r-.5;
-    if(finish<2.5){
-      bool rock=finish<1.5;
-      vec2 span=rock?vec2(.55,.219):vec2(.219,.085);
-      vec2 tile=uv/span;
-      tile.x+=.5*mod(floor(tile.y),2.);
-      if(rock)tile.x+=fract(sin(mod(floor(tile.y),37.)*73.)*211.);
-      vec2 edge=min(fract(tile),1.-fract(tile))*span;
-      vec2 seam=1.-smoothstep(-.38*fp,.38*fp+vec2(.008),edge-vec2(.004));
-      float joint=max(seam.x,seam.y);
-      float variation=texture(nt,(floor(tile)+.5)/512.).g-.5;
-      float visibility=1.-smoothstep(.32,1.52,fp.y/span.y);
-      float mortar=max(seam.x,seam.y)*visibility;
-      float patina=cloudValue(uv*vec2(.84,.36)+.13*stria);
-      float drip=layBark(uv*vec2(9.,.63)+.27*patina);
-      float flake=smoothstep(.13,.41,grit+.27*weave+.24*drip);
-      c+=vec3(.112,.083,.057)*(patina-.5)+.067*drip;
-      c-=vec3(.073,.069,.052)*flake*(.28+.72*mortar);
-      c=mix(c,vec3(.73,.68,.593)+.09*stria,mortar*.28);
-      c*=1.+visibility*(variation*(rock?.33:.245)-.216*joint+stria*.16);
-      c+=visibility*vec3(.032,.03,.027)*smoothstep(.82,.99,fract(tile.y));
-      c+=(.09*stria+.07*wet)*vec3(.75,.72,.68);
-    }else if(finish<4.5){
-      bool siding=finish<3.5;
-      float t=siding?uv.y/.172:uv.x/.255;
-      float k=1.-smoothstep(.20,.89,siding?fp.y/.172:fp.x/.255);
-      float head=fract(t);
-      float seams=abs(fract(uv.x*.205+floor(t)*.37)-.5);
-      float oxidation=smoothstep(.27,.5,layBark(uv*vec2(13.,1.31))+.29*stria);
-      c-=.072*oxidation*vec3(.81,.94,1.);
-      if(siding)c+=k*(.049*smoothstep(.77,.92,head)-.087*(1.-smoothstep(.002,.015,seams)));
-      c*=1.+k*(.075*(.5-fract(t))-.19*smoothstep(.77,1.,fract(t))+.065*stria);
-    }else if(finish>6.5){ c=vec3(.67); }else if(finish>5.5){
-      vec2 barkUV=vec2(uv.x*23.+.34*stria,uv.y*2.2);
-      float fiber=layBark(barkUV)+.44*layBark(barkUV*vec2(2.17,.71));
-      c+=vec3(.17,.15,.125)*fiber+.052*grit;
-      c*=.86+.16*smoothstep(.2,2.,world.y);
-    }else{
-      float hills=cloudValue(vec2(atan(refl.x,refl.z)*92.,.71*uv.y))-.5;
-      float reflection=smoothstep(-.14,.15,refl.y+stria*.067+wet*.13+.17*hills);
-      vec3 panes=mix(vec3(.092,.143,.169),vec3(.58,.68,.73),reflection);
-      float curtains=cloudValue(vec2(floor(uv.x*.57),floor(uv.y*.32))*5.71);
-      float veil=.5+.5*sin(uv.x*28.+.25*stria);
-      float interior=smoothstep(.46,.71,curtains)*(.79+.21*veil);
-      panes+=interior*vec3(.13,.095,.072);
-      panes+=vec3(.062,.076,.097)*smoothstep(-.5,.09,refl.y+.25*hills)+.042*wet;
-      float skyline=cloudValue(vec2(atan(refl.z,refl.x)*58.+.37*uv.x,uv.y*.52));
-      float reflected=smoothstep(-.028,.064,refl.y+(skyline-.5)*.32+wet*.03);
-      panes=mix(panes,vec3(.22,.295,.347)+.039*stria,.25+.25*reflected);
-      panes+=.147*reflected+.031*veil*interior;
-      c=mix(c,panes,.62+.20*fres)+.043*stria;
-      c+=vec3(.19,.163,.114)*pow(max(0.,dot(refl,l)),21.);
-      c*=.93+.15*smoothstep(-.05,.14,refl.y+.15*hills);
-      c*=1.-.25*shadow;
-    }
+  vec3 face=n,base=lin(albedo*tint);
+  float id=finish,rough=surface.y,metal=surface.x,ao=1.;
+  if(surface.w>.5){pix=vec4(film(base/max(exposure,.2)*.9),1.-own);return;}
+  float shadow=max(cover(world),.9*trackShade(world));
+  bool lite=haze>1.1; // phones and smooth mode
+  bool loose=surface.y==.87&&surface.x==0.&&own<.5; // bank details drawn with the terrain
+  // Planar coordinates in metres along the face: x level, y down the slope.
+  vec3 L=normalize(partNorm+vec3(0.,1e-6,0.));
+  vec3 T=abs(L.y)>.97?vec3(1.,0.,0.):normalize(vec3(L.z,0.,-L.x)),B=cross(L,T);
+  vec2 uv=vec2(dot(partPos,T),-dot(partPos,B));
+  float px=max(length(fwidth(uv)),.0005);
+  float broad=cloudValue(uv*.37+11.),patchy=cloudValue(uv*1.9+3.);
+  float layer=-1.,size=2.,bump=1.,amount=1.,hue=1.;
+  if(id<.5){if(loose){layer=10.;size=2.55;bump=.8;amount=.7;rough=.88;}}
+  else if(id<1.5){layer=4.;size=2.5;rough=.9;amount=.75;}
+  else if(id<2.5){layer=3.;size=2.01;amount=.9;}
+  else if(id<3.5){layer=5.;size=1.57;hue=.2;amount=.45;}
+  else if(id<4.5){layer=8.;size=2.;hue=0.;amount=.6;}
+  else if(id<5.5){}
+  else if(id<6.5){layer=9.;size=1.;hue=.45;bump=1.3;}
+  else if(id<7.5){layer=11.;size=2.;}
+  else if(id<11.5){}
+  else if(id<12.5){layer=0.;size=3.;hue=.7;}
+  else if(id<13.5){layer=1.;size=1.7;amount=.42;}
+  else if(id<14.5){layer=2.;size=2.;amount=.8;}
+  else if(id<15.5){layer=6.;size=1.8;}
+  else if(id<16.5){layer=11.;size=2.;}
+  else if(id<17.5){layer=7.;size=3.;}
+  else if(id<18.5){layer=10.;size=2.55;}
+  else if(id<19.5){}
+  else if(id<20.5){layer=1.;size=1.3;amount=.35;bump=.4;hue=.3;}
+  else if(id>22.5){layer=6.;size=1.8;uv=uv.yx*vec2(1.,-1.);}
+  if(layer>=0.){
+   vec4 c=texture(solidColor,vec3(uv/size,layer)),s=texture(solidData,vec3(uv/size,layer));
+   vec3 k=c.rgb/.42;k=mix(vec3(dot(k,vec3(.25,.6,.15))),k,hue);
+   float rust=clamp((1.-c.a)*2.,0.,1.);
+   if(layer==1.){
+    // Paint is intact in most places. Rust creeps out from the scanned spots where water sits.
+    rust*=smoothstep(.42,.8,broad*.6+patchy*.4)*amount*1.3;
+    base=mix(base*mix(vec3(1.),min(k,vec3(1.5)),.35),vec3(.16,.062,.024)*k.g,clamp(rust,0.,.9));
+    rough=mix(id>19.5?.42:.48,.85,rust);metal=id>19.5?.55*(1.-rust):0.;
+    bump*=.5;
+   }else{base*=mix(vec3(1.),k,amount);rough=mix(rough,s.b,.85);}
+   vec2 m=(s.rg*2.-1.)*bump;
+   if(id>22.5)m=vec2(-m.y,m.x);
+   vec3 t=T,b=B;
+   // Placed objects are only turned about the vertical, so rotate the frame with the normal.
+   vec2 q=normalize(norm.xz+vec2(1e-6,0.)),w=normalize(L.xz+vec2(1e-6,0.));
+   float co=dot(q,w),si=q.y*w.x-q.x*w.y;
+   if(abs(L.y)<.97){t=vec3(co*T.x-si*T.z,0.,si*T.x+co*T.z);b=cross(normalize(norm),t);}
+   n=normalize(n+t*m.x+b*m.y);
+   ao=clamp((s.a-.35)/.65,0.,1.);ao=mix(1.,ao,.8);
   }
-
-  c+=emit;
-  // Cool diffuse bounce and a broad, soft-edged reflection of the cloud break.
-  vec3 key=solar;
-  float wrap=smoothstep(-.2,.69,dot(n,key))*(1.-shadow);
-  c*=mix(vec3(.902,.954,1.024),vec3(1.103,1.063,1.003),wrap);
-  float lobe=pow(max(dot(key,refl),.0),10.+47.*gloss);
-  c+=vec3(.71,.553,.391)*lobe*(.058+.38*gloss+.36*metal);
-  c+=vec3(.162,.224,.27)*(1.-skyLight)*metal*fres;
-  if(d>6.&&surface.y>.72){
-    // Mineral streaks below the waterline, pores in weathered concrete.
-    vec2 vert=vec2(world.x+world.z,world.y);
-    float wet=(.75+.67*stone)*(1.-smoothstep(.63,3.06,world.y));
-    float stain=texture(nt,vert*vec2(.024,.00056)).g-.5;
-    c*=1.-(1.-abs(n.y))*(.28*wet+.22*stain+.076*grit);
+  float up=face.y,wall=1.-smoothstep(.2,.7,abs(up)),fine=1.-smoothstep(.02,.09,px);
+  bool vehicle=id>7.5&&id<11.5,masonry=(id>.5&&id<2.5)||(id>11.5&&id<12.5),glass=(id>4.5&&id<5.5)||(id>21.5&&id<22.5);
+  float drift0=cloudValue(uv*9.);
+  // Water streaks and grime run down porous walls and painted steel.
+  if(!lite&&id>.5&&!vehicle&&!glass&&id!=7.&&id!=16.&&id!=6.){
+   float run=cloudValue(vec2(uv.x*7.,uv.y*.45))*.45+cloudValue(vec2(uv.x*2.3+7.,uv.y*.7+3.))*.55;
+   run=mix(.45,run,fine)*(.55+.9*cloudValue(uv*.45+vec2(5.,29.)));
+   base*=1.-(masonry?.34:.13)*smoothstep(.42,.95,run)*wall;
+   base*=mix(1.,.82+.36*broad,masonry||id>13.5?1.:.5);
+   if(masonry)base=mix(base,base*.6+.12,.22*smoothstep(.6,.9,cloudValue(vec2(uv.x*4.1+31.,uv.y*.9))*.6+.4*drift0)*wall*fine); // lime and salt
   }
-  if(surface.w>.5)c=base;
-  if(surface.z<.99)c+=.28*skyLight+.064;
-  float sparkle=pow(max(0.,dot(refl,l)),34.);
-  c+=vec3(1.,.903,.815)*sparkle*gloss*(.093+.24*metal);
-  if(finish<6.5&&base.b>.84&&base.r>.79&&n.y>.35&&surface.y>.68&&d>9.){
-    c=min(c,vec3(.925,.945,.964)+.037*grit+.026*stone);
-    vec2 rp=world.xz*vec2(.16,.39);
-    float sweep=.65*cloudValue(rp)+.35*cloudValue(rp*.27);
-    c-=.031*max(0.,wet)+vec3(.103,.082,.048)*smoothstep(.43,.83,sweep+.24*grit);
-    c+=.023*weave;
-    c-=vec3(.093,.071,.042)*shadow;
+  vec3 spec=vec3(0.);
+  float snow=0.,coat=0.;
+  if(id==16.||(id<.5&&loose&&albedo.b>.6&&albedo.b>=albedo.r+.02)){snow=1.;base=mix(vec3(.84,.86,.89),base,.35);}
+  else if(id<.5&&loose&&albedo.b>albedo.r+.04){ // broken ice and shaded snow blocks
+   snow=.65;
   }
-  c*=mix(vec3(1.),mix(vec3(.842,.907,1.016),vec3(1.179,1.119,1.015),wrap),sunlit*.84);
-  if(finish>4.5&&finish<5.5)c+=sunlit*vec3(.003,.067,.112)*(.48+.52*skyLight);
-  if(finish>7.5){
-    float Y=world.y;
-    float farBank=cloudValue(vec2(atan(refl.x,refl.z)*17.,Y*4.))-.5;
-    float line=refl.y+.105*farBank+.068*stone;
-    float canopy=smoothstep(-.076,.12,line);
-    vec3 env=mix(vec3(.176,.231,.256),vec3(.696,.795,.898),canopy);
-    env=mix(env,vec3(.763,.807,.852),1.-smoothstep(-.49,-.135,line));
-    float highlight=exp(-abs(line-.143)*13.);
-    vec2 sheet=vec2(dot(world.xz,normalize(vec2(n.z+.0001,-n.x))),Y);
-    float spatter=texture(nt,sheet*.106).g-.5;
-    float salt=texture(nt,sheet*vec2(.043,.29)).b-.5;
-    float spray=smoothstep(-.919,-.48,-Y+.18*spatter+.084*salt+.09*stone);
-    float occlude=(1.-.153*shadow)*(.58+.42*smoothstep(.03,.41,Y));
-    if(finish<8.5){
-      c=base*clamp(.714+.19*ndl+.325*n.y,.37,1.19);
-      c=mix(c,env,.137+.358*fres)+.128*highlight+.173*shine;
-      c=mix(c,vec3(.531,.519,.492)+.163*weave,spray*(.462+.37*spatter+.27*salt));
-    }else if(finish<9.5){
-      c=base*(.309+env*.85)+.24*highlight+.27*shine;
-    }else if(finish<10.5){
-      float wash=smoothstep(1.22,1.93,Y);
-      float silhouettes=cloudValue(vec2(atan(refl.z,refl.x)*42.,Y*2.8+2.*refl.y));
-      c=base*.66+env*(.217+.25*wash+.21*fres)+.077*highlight+.056*farBank;
-      c+=vec3(.067,.071,.073)*smoothstep(.44,.6,wash+.15*silhouettes)*smoothstep(.3,.61,silhouettes);
-      c+=.034*smoothstep(.31,.48,spatter+.32*salt);
-    }else{
-      c=base*(.77+.264*ndl)+.031*weave+.024*grit+.056*fres;
-      c+=.048*spray*smoothstep(-.22,.3,spatter+.4*salt);
-    }
-    c*=occlude;
+  // Snow lies on every level face and thins out on slopes. The noisy edge has thickness.
+  float drift=cloudValue(partPos.xz*1.3+partPos.y)*.5+cloudValue(partPos.xz*4.7)*.35+(lite?.075:cloudValue(partPos.xz*17.)*.15)*fine+.075*(1.-fine);
+  if(snow<.5&&!glass&&!vehicle&&id!=7.&&(id>.5||loose)){
+   float h=up*1.25-.52+(drift-.5)*.95;
+   // Wind packs snow against bark and rough masonry on the north-west side.
+   if(id==6.)h=max(h,dot(face,normalize(vec3(-.72,.25,-.62)))*.55-.36+(drift-.5)*.9+(1.-ao)*.5);
+   float lie=smoothstep(.1,.24,h);
+   n=normalize(mix(n,relief(face,.03*smoothstep(.02,.34,h)*fine),lie));
+   snow=lie;
+   // Hoar frost and wind-blown dust.
+   if(id!=6.)base=mix(base,vec3(.62,.66,.71),.16*smoothstep(.45,.8,patchy*.55+drift*.45)*(1.-lie));
+   // Spray and slush freeze over anything standing on the ice.
+   float ice=(1.-smoothstep(.12,1.25,world.y+(drift-.5)*1.3-.2*patchy))*step(-.6,world.y)*(masonry||id==13.||id==14.?.8:.3);
+   base=mix(base,vec3(.56,.63,.68),ice*(loose?0.:1.));rough=mix(rough,.35,ice*.6);
   }
-  if(finish>6.5&&finish<7.5){
-    float w=albedo.b;
-    float t=abs(albedo.g+.12*grit+.032*weave);
-    float tyre=abs((w>5.4?abs(t-.244*w):t)-min(.83,w*.19));
-    float shoulder=smoothstep(w*.5-.98,w*.5,t+.28*stone+.24*grit);
-    float path=1.-smoothstep(.056,.271+min(fwidth(t),.41),tyre);
-    float wear=(w>=6.?.119:.067)*path;
-    vec3 road=mix(vec3(.592,.645,.692),vec3(.817,.854,.895),clamp(shoulder+.2*grit+.39*stone+.37*weave+(w<5.?.42:.1),0.,1.));
-    c=(road-wear+.07*weave+.09*grit+.041*stone)*vec3(.982,.994,1.);
-    c+=sunlit*vec3(.085,.058,.024);
-    c*=1.-vec3(.34,.26,.17)*shadow;
+  if(snow>0.){
+   vec4 s=texture(solidData,vec3(partPos.xz/2.+partPos.y*.31,11.));
+   vec2 o=mat2(.8,.6,-.6,.8)*partPos.xz/5.3;
+   vec2 m=(s.rg*2.-1.)*(lite?.6:.3);if(!lite)m+=(texture(solidData,vec3(o,11.)).rg*2.-1.)*.55;
+   vec3 sn=normalize(n+vec3(m.x,0.,-m.y)*max(up,.25));
+   n=normalize(mix(n,sn,snow));
+   base=mix(base,vec3(.85,.87,.9)*(.93+.12*drift),id==16.||id<.5?snow*.6:snow);
+   rough=mix(rough,.82,snow);metal*=1.-snow;ao=mix(ao,.9+.1*s.a,snow);
   }
-  c*=mix(vec3(1.),mix(vec3(.826,.876,.983),vec3(1.175,1.045,.889),wrap),dusk);
-  c+=vec3(.173,.078,.013)*dusk*pow(max(dot(refl,solar),0.),24.)*gloss;
-  c=clamp((c-.34)*1.061+.338,0.,1.);
-  if(d<1.2&&surface.z<.99){
-    vec2 uv=vec2(partPos.x,partPos.y);
-    float rim=smoothstep(.15,.24,abs(uv.x))+.67*smoothstep(1.312,1.374,uv.y)+.35*smoothstep(-1.13,-1.02,-uv.y);
-    float glaze=smoothstep(.51,.92,.51*cloudValue(uv*65.)+.41*cloudValue(uv*288.)+.16*rim)*clamp(rim,0.,1.);
-    float strip=smoothstep(.72,.985,sin(uv.x*128.+uv.y*46.))*smoothstep(.154,.27,abs(uv.x));
-    pix=vec4(mix(vec3(.29,.445,.54)+.22*uv.y,vec3(.977,.984,1.),min(1.,glaze+strip*.45)),.112+.49*glaze+.133*strip+.038*rim);
-    return;
+  if(id==7.){
+   // Packed snow road: green is the offset from the centreline, blue the full width.
+   float w=albedo.b,o=albedo.g+.16*(broad-.5),t=abs(o),wide=fwidth(o);
+   float tyre=abs((w>5.4?abs(t-.244*w):t)-min(.83,w*.19));
+   float rut=(1.-smoothstep(.1,.24+min(wide,.4),tyre))*(.65+.35*patchy);
+   float edge=smoothstep(w*.5-.9,w*.5-.1,t+.5*(broad-.5));
+   float tread=sin(uv.y*31.+sin(uv.x*3.)*.6)*rut*(1.-smoothstep(.01,.04,px));
+   vec4 s=texture(solidData,vec3(partPos.xz/2.,11.));
+   n=normalize(face+vec3(s.r*2.-1.,0.,1.-s.g*2.)*(.5+.5*edge));
+   n=normalize(n+relief(face,(-.05*rut+.09*edge+.004*tread+.03*drift)*(1.-smoothstep(.12,.4,wide)))-face);
+   base=mix(vec3(.74,.755,.775),vec3(.84,.86,.89),edge);
+   base*=1.-rut*vec3(.17,.18,.2)-.1*smoothstep(.45,.75,drift)*(1.-edge);
+   base=mix(base,vec3(.42,.36,.29),.22*(1.-edge)*smoothstep(.55,.8,cloudValue(uv*vec2(.7,.7)+5.)*.6+drift*.4)); // sand
+   rough=mix(.75,.5,rut);ao=1.-.12*rut;snow=1.;
   }
-  pix=vec4(mist(c,d),surface.z>.98?1.-own:min(1.,surface.z+fres*.26));
+  if(id==19.&&snow<.5)rough=.62;
+  if(vehicle){
+   vec2 q=vec2(partPos.x+partPos.z,world.y+.37*(partPos.x-partPos.z));
+   float dust=cloudValue(q*vec2(2.7,3.1))*.5+cloudValue(q*vec2(13.,9.))*.3+cloudValue(q*vec2(43.,31.))*.2*fine;
+   float low=1.-smoothstep(.45,1.25,world.y+(dust-.5)*.7);
+   float lie=up>.35&&world.y>.9?smoothstep(.42,.6,dust*.75+(up-.6)*.55+.12*drift):0.;
+   if(id<8.5){
+    coat=1.;rough=.42;
+    // Pressed door skins: tucked under at the sill, a crease below the glass, then rolled in.
+    if(abs(up)<.35&&world.y<1.32){float y=world.y;face=normalize(face+vec3(0.,(y-.82)*.75+.2*smoothstep(1.0,1.02,y)-.12*smoothstep(1.02,1.12,y),0.));n=face;}
+   }
+   else if(id<9.5){metal=.9;rough=.22;}
+   else if(id<10.5){base*=.25;coat=1.;rough=.1;float rime=smoothstep(.35,1.15,dust*.75+.75*(1.-smoothstep(1.2,1.6,world.y))+.12*drift);lie=max(up>.35?.75*smoothstep(.38,.85,dust*.7+(up-.6)*.4+.4*(1.-smoothstep(1.25,1.6,world.y))):0.,rime*.8);}
+   else{rough=.8;low*=.3;}
+   float salt=low*(.35+.65*smoothstep(.3,.65,dust));
+   base=mix(base,vec3(.36,.35,.335),salt*.55);rough=mix(rough,.85,salt);coat*=1.-salt*.85;metal*=1.-salt*.7;
+   n=normalize(mix(n,relief(face,.018*lie*fine),lie));
+   base=mix(base,vec3(.8,.83,.87),lie);rough=mix(rough,.85,lie);coat*=1.-lie;metal*=1.-lie;
+   ao*=.35+.65*smoothstep(.0,.75,world.y+max(up,0.));
+  }
+  vec3 c;
+  vec3 r=reflect(-v,n);float nv=max(dot(n,v),0.),fres=pow(1.-nv,5.);
+  if(glass){
+   // A shallow room behind the pane, seen in parallax, with curtains near the edges of some windows.
+   vec3 ray=-v;float into=max(.12,-dot(ray,face));
+   vec2 slide=vec2(dot(ray,normalize(vec3(face.z,1e-5,-face.x))),-ray.y)/into;
+   vec2 back=uv+slide*2.4;
+   float room=cloudValue(vec2(back.x*.9,back.y*.8)),drape=smoothstep(.56,.66,cloudValue(vec2(uv.x*.9+floor(uv.y*.36)*7.,floor(uv.y*.36)*3.)));
+   vec3 inside=mix(vec3(.012,.014,.016),vec3(.075,.066,.054),room*room);
+   inside=mix(inside,vec3(.2,.19,.175)*(ambient(n)+sunColor*max(dot(n,solar),0.)*(1.-shadow))*(.86+.09*sin(uv.x*37.+2.*patchy)*fine+.1*patchy),drape*.45);
+   if(id>21.)inside=vec3(.95,.52,.2)*(.25+.55*room)+vec3(.2,.1,.03);
+   n=normalize(n+.012*vec3(broad-.5,patchy-.5,drift-.5)*2.);r=reflect(-v,n);
+   float f=.05+.95*fres;
+   c=inside*(1.-f)+surroundings(r,.03)*min(1.,f*1.5+.1);
+   c+=sunColor*max(dot(n,solar),0.)*(1.-shadow)*sunSpec(n,v,.08,vec3(.05));
+   float rime=smoothstep(.62,.8,patchy*.5+drift*.5)*.5;
+   c=mix(c,vec3(.7)*(ambient(n)+sunColor*max(dot(n,solar),0.)*(1.-shadow)),rime*.12);
+  }else{
+   // Snow scatters light past the terminator.
+   if(snow>.5){float wrap=max(0.,(dot(n,solar)+.25)/1.25)-max(dot(n,solar),0.);spec+=base*sunColor*wrap*.35*(1.-shadow)*snow;}
+   c=pbr(base,n,v,clamp(rough,.12,1.),metal,ao,shadow)+spec;
+   if(metal>.3)c+=(surroundings(r,rough)-skyMirror(r,rough))*base*metal*.6*ao;
+   if(coat>0.){
+    vec3 r2=reflect(-v,face);float f=.04+.96*pow(1.-max(dot(face,v),0.),5.);
+    c=mix(c,surroundings(r2,.04),min(.9,f)*coat);
+    c+=coat*sunColor*max(dot(face,solar),0.)*(1.-shadow)*sunSpec(face,v,.13,vec3(.04));
+   }
+  }
+  c+=lin(emit)*1.6;
+  if(surface.z<.99){
+   // Clear plastic: windshield and lamp covers with rime around the rim.
+   vec3 sheen=skyMirror(r,.08)*(.06+.94*fres)+sunColor*max(dot(n,solar),0.)*sunSpec(n,v,.1,vec3(.04))*(1.-shadow);
+   float alpha=min(1.,surface.z+fres*.5);
+   if(d<1.2){
+    vec2 q=partPos.xy;
+    float rim=smoothstep(.15,.24,abs(q.x))+.67*smoothstep(1.312,1.374,q.y)+.35*smoothstep(-1.13,-1.02,-q.y);
+    float glaze=smoothstep(.51,.92,.51*cloudValue(q*65.)+.41*cloudValue(q*288.)+.16*rim)*clamp(rim,0.,1.);
+    alpha=.07+.5*glaze+.05*rim+.4*fres;
+    c=mix(base*.5,vec3(.8)*(ambient(n)+sunColor*.35*(1.-shadow)),glaze);
+   }
+   pix=vec4(film(air(c*alpha+sheen,d)/max(alpha,.02)),alpha);return;
+  }
+  pix=vec4(film(air(c,d)),1.-own);
  }`);
+ const use=p.use;p.use=()=>{use();p.map('solidColor',9,'solidColor');p.map('solidData',10,'solidData')};
+ return p
 }

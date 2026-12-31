@@ -1,6 +1,8 @@
 // Survey provides the footprint and height. Roof profile, colours and facade
 // details are inferred. Every roof plane and gable shares the same edge heights.
-function drawSurveyBuilding(b,tri,poly){
+function drawSurveyBuilding(b,rawTri,rawPoly){
+ const tag=c=>c>0xffffff?c:c+solidFinish(c,0,'building')*0x1000000;
+ const tri=(c,...p)=>rawTri(tag(c),...p),poly=(c,...p)=>rawPoly(tag(c),...p);
  // These surveyed footprints supply the custom meshes at Lower Fort Garry.
  if(b.kind==='fort'&&/^w(?:154198936|15420018[0458]|154200179|639809132)(?:@|$)/.test(b.id))return;
  const {abs,min,max,round,hypot,floor}=Math,base=b.base,H=b.height,top=base+H;
@@ -34,11 +36,14 @@ function drawSurveyBuilding(b,tri,poly){
    historic?(kind==='hotel'?0xb99870:0xcab18a):rail?0x996349:
    chapel||fort?0xb5aa94:factory?choose([0xbeb9aa,0x8d9ea5,0x9a9c99,0x867f77]):
    choose([0xaa785e,0xb6b5a9,0x89594e,0x939894,0xc5b7a1,0xb3a18b]);
- const trim=historic||fort?0xe0cfae:choose([0xeeeae1,0xd8d6cd,0xe0ded2,0xb9c2c4]),
+ const trim=0x13000000+(historic||fort?0xe0cfae:choose([0xeeeae1,0xd8d6cd,0xe0ded2,0xb9c2c4])),
    fascia=choose([0x564943,0x453f3d,0x3e4951,0x484940,0x654d46]),
    glass=choose([0x344852,0x475e69,0x283d4a,0x495b65,0x364550]),
    paint=choose([0x294a4c,0x624939,0x74362d,0x363f4b,0x4a5150]),
    snow=choose([0xf2f6f8,0xe9f0f4,0xf1f5f7,0xe5edf4]);
+ // Wind scours some roofs down to the shingles. The rest carry a settled slab of snow.
+ const bared=(house||shed)&&random()<.34,roofing=0x11000000+choose([0x5a5753,0x4b4642,0x62564c,0x505459]);
+ const load=bared?.05:.13+.17*random();
  // Counterclockwise x,z footprint. Edge normal (dz,-dx) points outwards.
  let convex=true;
  const edges=ring.map((a,i)=>{
@@ -105,7 +110,7 @@ function drawSurveyBuilding(b,tri,poly){
    const a=face[0],c=face[j],d=face[j+1],s=cross(a,c,d);
    if(abs(s)<1e-7)continue;
    const A=pt(a,f(a)-recess),C=pt(c,f(c)-recess),D=pt(d,f(d)-recess);
-   if(s>0)tri(snow,A,D,C);else tri(snow,A,C,D);
+   if(s>0)tri(bared&&pitched?roofing:snow,A,D,C);else tri(bared&&pitched?roofing:snow,A,C,D);
    used++;
   }
  }
@@ -114,7 +119,24 @@ function drawSurveyBuilding(b,tri,poly){
  function strip(a,d,lowA,lowD,highA,highD,color){
   poly(color,pt(a,lowA),pt(a,highA),pt(d,highD),pt(d,lowD));used+=2
  }
- for(const {a,d} of edges){
+ // Eaves and rakes run past the walls and carry the edge of the snow slab.
+ const eaves=pitched&&!compact,reach=chapel||fort?.3:shed?.24:.42;
+ // Mitre the run at each corner. Positive on outside corners, negative on inside ones.
+ const mitre=(e,f)=>clamp((e.ux*f.uz-e.uz*f.ux)/max(.3,1+e.ux*f.ux+e.uz*f.uz),-1.5,1.5);
+ function overhang(A,D,edge,first,last){
+  const i=edges.indexOf(edge),{ux,uz}=edge,out=(p,r,along=0)=>[p[0]+uz*r+ux*along,p[1]-ux*r+uz*along];
+  const e0=first?-mitre(edges[(i+n-1)%n],edge):0,e1=last?mitre(edge,edges[(i+1)%n]):0,P=(r,h)=>{const p=out(A,r,e0*max(0,r));return pt(p,roofY(p)+h)},Q=(r,h)=>{const p=out(D,r,e1*max(0,r));return pt(p,roofY(p)+h)};
+  const face=(c,r,h,R,H)=>rawPoly(tag(c),P(r,h),P(R,H),Q(R,H),Q(r,h));
+  const top=bared?roofing:snow,k=load;
+  face(top,-.06,.004,reach,.004);
+  if(!bared){face(snow,reach,.004,reach+.05,-.3*k);face(snow,reach+.05,-.3*k,reach+.035,-k)}
+  else face(0xe4e9ee,reach,.004,reach+.01,-k);
+  face(0x7d8790,reach+.035,-k,reach-.02,-k);
+  face(fascia,reach-.02,-k,reach-.02,-k-.19);
+  face(trim,reach-.02,-k-.19,-.01,-k-.13);
+ }
+ for(const e of edges){
+  const {a,d}=e;
   // A wall may cross a ridge or a hip. Split only at active plane changes.
   const cuts=[0,1];
   for(let i=0;i<planes.length;i++)for(let j=0;j<i;j++){
@@ -125,13 +147,14 @@ function drawSurveyBuilding(b,tri,poly){
    }
   }
   cuts.sort((x,y)=>x-y);
-  if(plinth)strip(a,d,base-1.35,base-1.35,base+plinth,base+plinth,0x776f66);
+  if(plinth)strip(a,d,base-1.35,base-1.35,base+plinth,base+plinth,0xc776f66);
   for(let i=1;i<cuts.length;i++){
    if(cuts[i]-cuts[i-1]<1e-7)continue;
    const A=mix(a,d,cuts[i-1]),D=mix(a,d,cuts[i]),ya=roofY(A),yd=roofY(D),lo=plinth?base+plinth:base-1.35;
    strip(A,D,lo,lo,ya-drip,yd-drip,siding+(fort||chapel||traders?1:factory||shed?4:house||club||riverApt?3:2)*0x1000000);
    if(!compact)strip(A,D,ya-drip,yd-drip,ya-lip,yd-lip,fascia);
    strip(A,D,ya-lip,yd-lip,ya,yd,0xcfdfe9);
+   if(eaves)overhang(A,D,e,i===1,i===cuts.length-1);
   }
  }
  const usable=eave-drip-base;
@@ -161,7 +184,7 @@ function drawSurveyBuilding(b,tri,poly){
      for(let k=0;k<posts;k++){
        const x=.41+(L-.82)*(k+.5)/posts;
        poly(0x332b23,pt(x-.36,roof-.34,depth-.26),pt(x+.36,roof-.34,depth-.26),pt(x+.36,roof-.08,depth-.26),pt(x-.36,roof-.08,depth-.26));
-       poly(0xeac79d,pt(x-.277,roof-.304,depth-.24),pt(x+.277,roof-.304,depth-.24),pt(x+.277,roof-.238,depth-.24),pt(x-.277,roof-.238,depth-.24));
+       poly(0x16eac79d,pt(x-.277,roof-.304,depth-.24),pt(x+.277,roof-.304,depth-.24),pt(x+.277,roof-.238,depth-.24),pt(x-.277,roof-.238,depth-.24));
      }
      for(let i=0;i<=posts;i++){
        const x=.41+(L-.82)*i/posts,z=depth-.18;
@@ -178,7 +201,7 @@ function drawSurveyBuilding(b,tri,poly){
    }
  }
 
- const limit=riverApt?9100:historic?5200:house?350:shed?76:factory?222:shop?740:380;
+ const limit=riverApt?9100:historic?5200:house?900:shed?76:factory?222:shop?740:380;
  // A brick flue emerges from a single roof plane, never above the recorded
  // peak. Restrict this to nearly rectangular roofs so all corners stay inside.
  if((fort||house&&random()<.36)&&rise>1.25&&n===4&&convex&&width>5.6&&area>.95*best){
@@ -193,6 +216,18 @@ function drawSurveyBuilding(b,tri,poly){
     strip(A,D,lid-.14,lid-.14,lid,lid,0x635752);
    }
    poly(0xdce4ea,...flue.slice().reverse().map(p=>pt(p,lid)));used+=2;
+  }
+ }
+ else if((house||shed)&&rise>.7&&convex&&width>3.6){
+  // Metal furnace vent beside the ridge, with a cowl.
+  const {a,d,ux,uz}=byLength[0],along=.3+.4*random(),p=mix(a,d,along),back=.42*width,c=[p[0]-uz*back,p[1]+ux*back],y=roofY(c),s=.11;
+  if(y>eave+.3){
+   const corner=(k,r)=>[c[0]+(k===0||k===3?-r:r),c[1]+(k<2?-r:r)],hi=y+.72;
+   for(let k=0;k<4;k++){
+    const A=corner(k,s),D=corner((k+1)%4,s),E=corner(k,.17),F=corner((k+1)%4,.17);
+    strip(A,D,y-.1,y-.1,hi,hi,0x14a3a8ab);strip(E,F,hi,hi,hi+.12,hi+.12,0x14868c90);
+   }
+   poly(snow,...[3,2,1,0].map(k=>pt(corner(k,.17),hi+.12)));
   }
  }
  // Each facade competes for the same window budget. Place at least the
@@ -226,7 +261,7 @@ function drawSurveyBuilding(b,tri,poly){
   }
   if((house||historic||riverApt)&&L>4.2&&used<limit-30){
    const Y=usable+.059;
-   if(!pitched||abs(roofY(mix(edge.a,edge.d,.5))-eave)<.21){
+   if(!eaves&&(!pitched||abs(roofY(mix(edge.a,edge.d,.5))-eave)<.21)){
     const reach=house?.389:historic?.288:.218;
     poly(0x544f4a,point(0,Y,.03),point(L,Y,.03),point(L,Y,reach),point(0,Y,reach));
     panel(fascia,L*.5,Y,L,.136,reach);
@@ -308,7 +343,15 @@ function drawSurveyBuilding(b,tri,poly){
   const available=limit-(framed?4:2)*(--remaining);
   const {panel,x,y,w,h,door,store,wide}=o;
   const frame=(framed||door)&&used+4<=available;
-  if(frame||historic||riverApt)panel(historic?0x514841:trim,x,y-.09,w+.19,h+.19,.035);
+  if(house&&!door&&used+12<=available){
+   // Casing boards stand proud of the glass, with a returned head that shades it.
+   for(const k of [-1,1]){
+    panel(trim,x+k*(w*.5+.055),y-.08,.11,h+.17,.125);
+    const X=x+k*w*.5;poly(0x8d8a84,o.point(X,y,.07),o.point(X,y,.125),o.point(X,y+h,.125),o.point(X,y+h,.07));
+   }
+   panel(trim,x,y+h,w,.1,.125);panel(trim,x,y-.09,w,.09,.125);
+   poly(0x6b6965,o.point(x-w*.5,y+h,.07),o.point(x+w*.5,y+h,.07),o.point(x+w*.5,y+h,.125),o.point(x-w*.5,y+h,.125));used+=6;
+  }else if(frame||historic||riverApt)panel(historic?0x514841:trim,x,y-.09,w+.19,h+.19,.035);
   if(!door&&(historic||riverApt||store||house&&used+12<available)){
    const p=o.point,span=w*.5+.16,d=historic?.30:.18;
    const sill=y-.037;
@@ -346,7 +389,7 @@ function drawSurveyBuilding(b,tri,poly){
     panel(0x403e3c,x,y,.064,h,.096);
    }
   }
-  const col=door?(wide?0x797b77:paint):random()<.07&&!factory?0xd9af76:glass;
+  const col=door?(wide?0x797b77:paint):random()<.07&&!factory?0x16d9af76:glass;
   panel(col===glass?col+0x5000000:col,x,y,w,h,.071);
   if(door&&!wide&&(historic||house||riverApt||shop)&&used+22<=available){
     const P=o.point,S=historic?1.14:.89;

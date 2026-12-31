@@ -20,25 +20,49 @@ function makeLandmarks(add) {
   function frame(x=0,y=0,z=0,angle=0,scale=1){shift=[x,y,z];cc=Math.cos(angle);ss=Math.sin(angle);sc=scale;}
   function put([a,b,c]){return [shift[0]+sc*(cc*a+ss*c),shift[1]+sc*b,shift[2]+sc*(cc*c-ss*a)];}
   let historicMesh=false;
-  const mesh=fn=>W=>{
-    historicMesh=fn.name==="fort"||fn.name==="bunnHouse";
-    pos=[]; col=[]; norm=[]; frame(); fn(W); frame();
-    const g=new THREE.Group(), geo=new THREE.BufferGeometry();
-    // Pre-calculated winter overcast ambient shadowing for the two main bridges.
-    if(fn===dam)lockportTrim(W);
-    if(typeof BRIDGE_AO!=='undefined'&&(fn===dam||fn===lift)){
-      const baked=atob(BRIDGE_AO[fn===dam?0:1]||'');
-      if(baked.length>=col.length/3) for(let j=0;j<col.length/3;j++){
-        const weight=.33+.67*baked.charCodeAt(j)/255;
-        for(let k=0;k<3;k++)col[j*3+k]*=weight;
-      }
+  let ids,tall=false,kind='';
+  const kinds={dam:'bridge',lift:'bridge',quay:'quay',museumFleet:'ship'};
+  // One child mesh. The baked occlusion scales the paint colour only, before the finish id is added.
+  function build(draw,W,ao=''){
+    pos=[]; col=[]; norm=[]; ids=[]; tall=false; frame(); draw(W); frame();
+    if(ao.length&&ao.length>=ids.length)for(let j=0;j<ids.length;j++){
+      const weight=(.33+.67*ao.charCodeAt(j)/255)**.7;
+      for(let k=0;k<3;k++)col[j*3+k]*=weight;
     }
-
+    if(!ao)soften();
+    for(let j=0;j<ids.length;j++)col[j*3]+=2*ids[j];
+    const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-    g.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true})));
-    pos=col=norm=null; return g;
+    pos=col=norm=ids=null;
+    return new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}));
+  }
+  // Round off car bodies, tyres and snow: share normals between touching faces that meet at a shallow angle.
+  function soften(){
+    const at=new Map(),flat=norm.slice();
+    const key=j=>Math.round(pos[j*3]*400)+','+Math.round(pos[j*3+1]*400)+','+Math.round(pos[j*3+2]*400);
+    const round=id=>id>=8&&id<=11||id===16;
+    for(let j=0;j<ids.length;j++)if(round(ids[j])){const k=key(j);if(at.has(k))at.get(k).push(j);else at.set(k,[j])}
+    for(const list of at.values())for(const j of list){
+      const n=[0,0,0],limit=ids[j]===16?.5:.76;
+      for(const i of list)if(ids[i]===ids[j]){
+        const dot=flat[i*3]*flat[j*3]+flat[i*3+1]*flat[j*3+1]+flat[i*3+2]*flat[j*3+2];
+        if(dot>limit)for(let k=0;k<3;k++)n[k]+=flat[i*3+k];
+      }
+      const u=unit(n);for(let k=0;k<3;k++)norm[j*3+k]=u[k];
+    }
+  }
+  const mesh=(fn,extra)=>W=>{
+    historicMesh=fn.name==="fort"||fn.name==="bunnHouse";
+    kind=kinds[fn.name]||'';
+    const g=new THREE.Group();
+    // Pre-calculated winter overcast ambient shadowing for the two main bridges. It follows
+    // the exact vertex order of the first child, so later additions are separate children.
+    const baked=typeof BRIDGE_AO!=='undefined'&&(fn===dam||fn===lift)?atob(BRIDGE_AO[fn===dam?0:1]||''):'';
+    g.add(build(W=>{fn(W);frame();if(fn===dam)lockportTrim(W)},W,baked));
+    if(extra)g.add(build(extra,W));
+    return g;
   };
   function t(c,a,b,d) {
     const p=put(a),q=put(b),r=put(d),n=unit(cross(sub(q,p),sub(r,p)));
@@ -48,7 +72,8 @@ function makeLandmarks(add) {
       if(c===glass)c+=0x5000000;
       else if([0xb9ac95,0xc1ad87,0xb3a793,0xcbb68b,stone,0xc5b89f,0xc4b495,0xb6a484].includes(c))c+=0x1000000;
     }
-    const rgb=[((c>>16)&255)/255+2*(c>>>24),((c>>8)&255)/255,(c&255)/255];col.push(...rgb,...rgb,...rgb);
+    let id=solidFinish(c,n[1],kind);if(id===15&&tall)id=23;
+    const rgb=[((c>>16)&255)/255,((c>>8)&255)/255,(c&255)/255];col.push(...rgb,...rgb,...rgb);ids.push(id,id,id);
   }
   function q(c,a,b,d,e){t(c,a,b,d); t(c,a,d,e);}
   function two(c,a,b,d,e){q(c,a,b,d,e); q(c,e,d,b,a);}
@@ -59,7 +84,7 @@ function makeLandmarks(add) {
   }
   const rect=(x,y,z,w,d)=>[[x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x+w/2,y,z+d/2],[x-w/2,y,z+d/2]];
   function fr(c,x,y,z,w,h,d,W,D,x1=x,z1=z,top=c){hull(c,rect(x,y,z,w,d),rect(x1,y+h,z1,W,D),top);}
-  function b(c,x,y,z,w,h,d,cap=c){fr(c,x,y-h/2,z,w,h,d,w,d,x,z,cap);}
+  function b(c,x,y,z,w,h,d,cap=c){tall=h>Math.max(w,d);fr(c,x,y-h/2,z,w,h,d,w,d,x,z,cap);tall=false;}
   function pole(c,x,y,z,r,R,h,N=10,top=c) {
     const ring=(Y,r)=>Array.from({length:N},(_,i)=>[x+r*Math.cos(i*2*pi/N),Y,z+r*Math.sin(i*2*pi/N)]);
     hull(c,ring(y,r),ring(y+h,R),top);
@@ -67,7 +92,7 @@ function makeLandmarks(add) {
   function beam(c,a,d,r,w=r){
     const n=unit(sub(d,a)),u=mul(unit(cross(n,Math.abs(n[1])<.96?[0,1,0]:[1,0,0])),r*.5),v=mul(unit(cross(u,n)),w*.5);
     const ring=p=>[sub(sub(p,u),v),sub(V(p,u),v),V(V(p,u),v),V(sub(p,u),v)];
-    hull(c,ring(a),ring(d));
+    tall=Math.abs(n[1])>.7;hull(c,ring(a),ring(d));tall=false;
   }
   function flag(x,y,z,h=11,s=1) {
     pole(metal,x,y,z,.13,.065,h,6);
@@ -656,6 +681,55 @@ function makeLandmarks(add) {
       for(let j=1;j<=7;j++)beam(iron,pt(j/7,-.17),pt(j/7,1.04),.106);
     }
 
+  }
+  // Broken shelf ice and drifts banked against a pier, and icicles below the deck.
+  const rime=0x10c3d3de,drifted=0x10eef3f8;
+  function collar(x,z,rx,rz,rand){
+    const N=30,ring=[];
+    for(let i=0;i<N;i++){
+      const a=i*2*pi/N,c=Math.cos(a),s=Math.sin(a),k=1/Math.max(Math.abs(c)/rx,Math.abs(s)/rz,(Math.abs(c)/rx+Math.abs(s)/rz)*.76);
+      // Wind from the north-west piles snow on the lee side.
+      const lee=.5+.5*Math.cos(a-.8),w=.7+rand()*.7+1.5*lee,h=.2+.2*rand()+.5*lee,at=(r,y)=>[x+c*(k+r),y,z+s*(k+r)];
+      ring.push([at(-.25,h+.16),at(.16,h),at(w*.42,h*(.52+.2*rand())),at(w,.1+.05*rand()),at(w+.55+rand()*.5,-.02)]);
+    }
+    for(let i=0;i<N;i++){const a=ring[i],d=ring[(i+1)%N];for(let j=0;j<4;j++)q(j===3?rime:drifted,a[j],d[j],d[j+1],a[j+1])}
+  }
+  function icicles(x0,x1,y,z,count,rand){
+    for(let i=0;i<count;i++){
+      const group=rand(),x=x0+(x1-x0)*(i+rand())/count;if(group<.35)continue;
+      const h=.12+.75*rand()**2.2*group,r=.018+.03*h,tip=[x+.02*rand(),y-h,z];
+      const c=[[x-r,y,z-r],[x+r,y,z-r],[x+r,y,z+r],[x-r,y,z+r]];
+      for(let j=0;j<4;j++)t(rime,c[(j+1)%4],c[j],tip);
+    }
+  }
+  function damWinter(W){
+    const rand=seed(4471);
+    for(const {x} of damPiers(W))collar(x,-2.2,2.6,10.4,rand);
+    for(let j=0;j<6;j++)for(const z of [-5.36,-4.95,5.4])icicles((j-3)*W/6+2,(j-2)*W/6-2,z<-5?5.55:5.81,z,z<0?46:26,rand);
+    for(let j=0;j<6;j++)icicles((j-3)*W/6+2,(j-2)*W/6-2,10.82,-5.05,38,rand);
+  }
+  function liftWinter(W){
+    const rand=seed(5521),L=225.552,H=9.86;
+    for(const {x,rx,rz} of liftPiers(W)){
+      collar(x,0,rx+.62,rz+.55,rand);
+      for(const s of sides)icicles(x-rx,x+rx,5.9,s*(rz+.08),16,rand);
+    }
+    const xs=[-L/2,...liftPiers(W).map(p=>p.x),L/2];
+    for(let j=0;j<xs.length-1;j++){
+      const a=xs[j],d=xs[j+1],n=Math.max(3,Math.round((d-a)/4.25)),centre=j===2,bottom=centre?H-.39:6.91;
+      for(const k of sides){
+        // Floor beam brackets carry the walkways outside each truss. Snow rests along both chords.
+        for(let i=0;i<=n;i++){
+          const x=a+(d-a)*i/n;
+          beam(0x315775,[x,H-.55,k*4.05],[x,Math.max(bottom+.1,H-1.75),k*3.42],.13,.1);
+          b(0x315775,x,H-.62,k*3.75,.14,.2,.86);
+        }
+        beam(drifted,[a+.3,bottom+.17,k*3.3],[d-.3,bottom+.17,k*3.3],.09,.3);
+        b(0x5085a5,(a+d)/2,bottom+.02,k*3.52,d-a-.5,.36,.045);
+        icicles(a+1,d-1,centre?H-.86:6.76,k*3.45,Math.round((d-a)*1.1),rand);
+        icicles(a+1,d-1,H-.87,k*3.98,Math.round((d-a)*.9),rand);
+      }
+    }
   }
   function pointed(x,y,z,w,h,facing=1) {
     const win=(c,W,H,F,off)=> {
@@ -1421,7 +1495,7 @@ function makeLandmarks(add) {
     }
   }
   for(const [i,p] of bridges.entries()){
-    add(p.name,p.lat,p.lon,mesh(i?lift:dam),{...p,bank:'C',radius:i?124:172,piers:i?liftPiers:damPiers})
+    add(p.name,p.lat,p.lon,mesh(i?lift:dam,i?liftWinter:damWinter),{...p,bank:'C',radius:i?124:172,piers:i?liftPiers:damPiers})
   }
 
   {
@@ -1606,6 +1680,12 @@ function makeLandmarks(add) {
       b(0x696666,x,2.248,0,.086,.14,3.73,snow);
       for(const v of sides)beam(iron,[0,2.62,v*1.868],[x,2.26,v*1.868],.13,.081)
      }
+     // Ice auger leaning by the door, propane bottle and a covered gear sled.
+     const lean=[.98,.05,-2.02];beam(i%2?0xc8542b:0x2f5f8c,lean,[1.07,1.32,-1.83],.055);
+     for(let k=0;k<7;k++)beam(0x3b4043,[.9+.004*k,.14+k*.1,-2.09],[1.09+.004*k,.18+k*.1,-1.93],.17,.02);
+     b(0x33383b,1.08,1.36,-1.82,.32,.16,.2,snow);
+     pole(0xe3e1da,-.98,.05,-2,.15,.15,.36,12);pole(0xe3e1da,-.98,.41,-2,.15,.07,.08,12,snow);
+     b(0x22282b,-1.95,.13,.35,.62,.2,1.5);fr(0x2b4c66,-1.95,.22,.35,.56,.3,1.34,.4,1.1,-1.95,.35,snow);
      pole(iron,-.655,2.357,-1.03,.083,.077,.74,8);
      pole(metal,-.655,3.065,-1.03,.15,.12,.062,8,snow);
     }
@@ -1697,7 +1777,7 @@ function makeLandmarks(add) {
       glazing(hood+.131,start+.033,breakZ-.082,breakZ-.075,pane);
       glazing(breakZ+.04,breakZ+.026,div-.12,div-.152,smoke);
       if(suv)glazing(div-.038,div-.04,tail-.119,back-.107,smoke);
-      beam(enamel,A,B,.094,.087);beam(enamel,C,D,suv?.146:.109,.107);
+      beam(enamel,A,B,.072,.075);beam(enamel,C,D,suv?.146:.109,.107);
       beam(enamel,B,C,.097,.088);
       beam(seal,P(.98,root-.014,front+.02),P(.98,root-.014,end-.018),.018,.018);
       for(let Z of [a+opening+.035,breakZ,div-.06]){
@@ -1721,23 +1801,23 @@ function makeLandmarks(add) {
       if(suv){
        b(0x967818e,sign*.735,lampY,front-.084,.364,.091,.019);
        for(let j=0;j<4;j++)b(0xbac9d4,sign*(.59+j*.079),lampY+.004,front-.098,.064,.058,.009);
-       b(0xf1f2ec,sign*.714,lampY+.064,front-.098,.407,.019,.018);
+       b(0x9f1f2ec,sign*.714,lampY+.064,front-.098,.407,.019,.018);
        b(enamel,sign*.74,root-.29,front-.019,.436,.201,.121);
        b(seal,sign*.776,root-.374,front-.081,.189,.127,.033);
        b(chrome,sign*.776,root-.367,front-.105,.156,.041,.015);
       }else if(work){
        for(let y of [lampY-.073,lampY+.071]){
         b(0x9b4bbbf,sign*.721,y,front-.084,.356,.12,.021);
-        b(0xd1dade,sign*.711,y,front-.106,.189,.078,.018);
+        b(0x9d1dade,sign*.711,y,front-.106,.189,.078,.018);
        }
        b(chrome,sign*.718,lampY,front-.088,.44,.036,.039);
       }else{
        for(let x of [.638,.801]){
         b(0x9586473,sign*x,root-.161,front-.084,.14,.129,.021);
-        b(0xe4ecf1,sign*x,root-.15,front-.096,.087,.086,.013);
+        b(0x9e4ecf1,sign*x,root-.15,front-.096,.087,.086,.013);
        }
-       for(let y of [.056,.261])b(0xe4e8e5,sign*.727,root-y,front-.086,.394,.026,.031);
-       if(sport)b(0xf1f0dd,sign*.536,root-.161,front-.091,.029,.216,.023);
+       for(let y of [.056,.261])b(0x9e4e8e5,sign*.727,root-y,front-.086,.394,.026,.031);
+       if(sport)b(0x9f1f0dd,sign*.536,root-.161,front-.091,.029,.216,.023);
       }
       b(0xdd8721,sign*.918,lampY,front-.089,.032,lampH*.83,.033);
       if(!suv){
@@ -1770,7 +1850,11 @@ function makeLandmarks(add) {
      const back=tail-(suv?.23:.087),start=hood+.609;
      q(pane,[-.946,root,hood],[.946,root,hood],[.812,roof,start],[-.812,roof,start]);
      q(smoke,[-.946,root,tail],[.946,root,tail],[.812,roof,back],[-.812,roof,back]);
-     fr(enamel,0,roof-.056,(start+back)/2,1.689,.098,back-start+.094,1.568,back-start-.031,0,(start+back)/2,snow);
+     // Crowned roof skin, rolled at the gutters.
+     {
+      const tier=[[1.689,.094,-.056],[1.672,.07,-.01],[1.61,.0,.026],[1.44,-.16,.05],[.8,-.6,.062]].map(([w,l,h])=>rect(0,roof+h,(start+back)/2,w,back-start+l));
+      for(let j=1;j<tier.length;j++)hull(enamel,tier[j-1],tier[j]);
+     }
      b(0xb3211a,0,roof-.008,back+.056,.426,.036,.022);
      if(!suv){
       b(seal,0,.901,(tail+end)/2,1.76,.121,end-tail);

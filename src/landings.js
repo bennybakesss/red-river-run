@@ -19,7 +19,7 @@ function makeRamp(kind,width,length){
     const n=unit(cross(sub(q,p),sub(r,p)));
     if(!n.some(Boolean))return;
     P.push(...p,...q,...r);N.push(...n,...n,...n);
-    const col=[(c>>16)/255,((c>>8)&255)/255,(c&255)/255];
+    const col=[((c>>16)&255)/255+2*solidFinish(c,n[1],'landing'),((c>>8)&255)/255,(c&255)/255];
     C.push(...col,...col,...col);
   }
   function quad(c,p,q,r,s){tri(c,p,q,r);tri(c,p,r,s)}
