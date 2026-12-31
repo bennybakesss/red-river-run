@@ -448,12 +448,13 @@ async function uploadTrees(){
 }
 async function loadGame(){
  try{
-  const demand={antialias:true,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:false};
+  const demand={antialias:false,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:false};
   const gl=canvas.getContext('webgl2',demand)||canvas.getContext('webgl2',{alpha:false,antialias:false});
   if(!gl){fail('The 3D view needs WebGL 2. Open the downloaded HTML in Safari or Chrome with hardware acceleration enabled.');return}
   $('status').textContent='Loading the shoreline…';
   gpu=bootGL(gl);
   await uploadTrees();
+  await gpu.materials(touch);
   $('status').textContent='Setting up the sled…';
   world=makeWorld(gpu);ride=shadeSled(makeSled(),SLED_AO);game=createSimulation(world);a=game.state;
   mode='menu';render();$('loading').hidden=true;
