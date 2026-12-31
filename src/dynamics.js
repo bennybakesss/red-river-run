@@ -14,7 +14,8 @@ function createSimulation(world){
  function onIce(s,x){
    const u=s+3.2*sin(.19*x-.048*s)+.69*sin(.55*x+.327*s),l=x+.65*sin(.234*s+.17*x)+.26*sin(1.64*s-.43*x);
    const px=l*.117+u*.034,pz=u*.063-l*.036;
-   return smooth(.712,.844,.57*coverage(px,pz)+.30*coverage(px*2.34+15,pz*2.34+36)+.13*coverage(px*5.71+4.72,pz*5.71+4.72));
+   const trail=ICE_TRAIL*(1-smooth(2.6,6.5,abs(x)));
+   return smooth(ICE_FIELD[0]+trail,ICE_FIELD[1]+trail,.57*coverage(px,pz)+.30*coverage(px*2.34+15,pz*2.34+36)+.13*coverage(px*5.71+4.72,pz*5.71+4.72));
  }
  function contactHeight(s,x,powder,ice){
    let groove=0;
