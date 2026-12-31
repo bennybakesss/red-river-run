@@ -41,9 +41,12 @@ const LOOK_GLSL=`
   vec3 c=diff*ambient(n)*ao+skyMirror(reflect(-v,n),rough)*F*ao*mix(1.,.6,rough);
   return c+sunColor*nl*(1.-shadow)*(diff+sunSpec(n,v,rough,f0));
  }
- // Aerial perspective in linear light.
+ // Aerial perspective in linear light. The second term closes the haze before the
+ // surveyed ground ends (840 m from eye level), so land and sky meet in one colour.
+ // It lifts away for the raised cameras of the location views.
  vec3 air(vec3 c,float dist){
-  float a=1.-exp(-dist*fogDensity*haze);
+  float wall=dist*.0016*(1.-smoothstep(9.,40.,eye.y));wall*=wall;
+  float a=1.-exp(-dist*fogDensity*haze-wall*wall);
   return mix(c,fogColor,a);
  }
  // V9 shaders wrote display colours. Remove calls as each one becomes physical.

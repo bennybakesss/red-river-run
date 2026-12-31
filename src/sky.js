@@ -1,17 +1,58 @@
-// Skies, sun, sky light and mirror-like sky reflections for the three weathers.
-// winterLights in engine.js fixes the sun directions.
+// Skies, sun, sky light and glossy sky reflections for the three weathers.
+// winterLights in engine.js fixes the sun directions. The panoramas are Poly Haven
+// photographs (CC0) turned to those directions, with the sun disc taken out:
+//   0 table_mountain_2_puresky, 1 table_mountain_1_puresky, 2 kloofendal_overcast_puresky.
+// Each image holds longitude across and elevation 90*v^1.4 down 512 rows, stored as
+// (log2(radiance)+5.2)/6.95. Four 1024x64 strips under it hold the whole surroundings,
+// snow and tree belt included, blurred for roughness .2 .4 .65 and 1.
+// sun: irradiance/PI facing the sun. sh: irradiance/PI fitted to the same image plus
+// light returned by the snow. haze: horizon colour every 30 degrees from the sun.
 const LIGHTS=[
- {sun:[3.1,2.0,1.12],sh:[[.20,.23,.31],[.10,.12,.18],[.05,.03,.01]],fog:[.62,.54,.50],density:.00075,exposure:1.05},
- {sun:[2.05,1.88,1.62],sh:[[.25,.31,.42],[.12,.16,.24],[.03,.025,.02]],fog:[.58,.66,.78],density:.00055,exposure:.8},
- {sun:[.16,.155,.145],sh:[[.48,.52,.58],[.26,.28,.31],[.03,.03,.02]],fog:[.60,.64,.69],density:.0011,exposure:.92}];
-for(const l of LIGHTS)while(l.sh.length<9)l.sh.push([0,0,0]);
-// skyMirror(direction, roughness): sky radiance as seen by a glossy surface.
+ {sun:[2.84,2.2,1.44],density:.00062,exposure:1.62,disc:[420,2.2,.5],
+  sh:[[.3798,.369,.4099],[-.1627,-.1214,-.068],[.0405,.045,.0577],[-.0593,-.0615,-.0635],[-.0383,-.0396,-.042],[.0138,.0198,.0349],[.0074,.0087,.0099],[-.0618,-.0553,-.0411],[.0228,.0262,.0294]],
+  haze:[[1.456,1.33,1.231],[.833,.804,.806],[.473,.483,.524],[.371,.386,.431],[.386,.399,.437],[.428,.434,.463],[.421,.426,.453],[.376,.381,.414],[.284,.289,.327],[.324,.333,.378],[.479,.483,.52],[.942,.89,.867]]},
+ {sun:[2.55,2.33,2.02],density:.00042,exposure:1.12,disc:[520,2.2,.35],
+  sh:[[.5633,.5768,.6637],[-.2959,-.2664,-.2195],[.0969,.098,.0997],[.0289,.0216,.0011],[.0268,.0218,.0053],[.0611,.0638,.0705],[.0261,.0269,.0266],[.0191,.018,.0159],[.0085,.013,.0201]],
+  haze:[[1.193,1.245,1.348],[.732,.789,.895],[.434,.488,.589],[.337,.389,.486],[.359,.414,.514],[.43,.488,.593],[.431,.486,.587],[.394,.446,.546],[.317,.364,.46],[.31,.343,.422],[.506,.543,.628],[.92,.968,1.065]]},
+ {sun:[.44,.415,.38],density:.00125,exposure:1.16,disc:[0,0,.1],
+  sh:[[.5682,.5912,.6897],[-.0062,-.0011,.0107],[.0561,.0467,.0375],[-.078,-.0731,-.0723],[-.0619,-.0582,-.0578],[.0479,.0407,.0334],[.0037,.0016,-.0006],[-.0311,-.0274,-.0248],[.0004,-.0045,-.009]],
+  haze:[[.421,.429,.474],[.434,.443,.492],[.406,.413,.459],[.386,.39,.429],[.343,.348,.385],[.329,.335,.374],[.325,.328,.365],[.322,.323,.359],[.352,.349,.382],[.354,.348,.378],[.358,.35,.378],[.359,.361,.397]]}];
+for(const l of LIGHTS)l.fog=l.haze[4].slice();
+// The far ground and the horizon share one haze colour per view. It follows the
+// heading, warm towards the sun and blue away from it.
+function skyHaze(l,yaw,sun){
+ const turn=angle(yaw-atan2(sun[0],-sun[2])),x=((turn/TAU+1)%1)*12,i=floor(x)%12,t=x-floor(x);
+ for(let c=0;c<3;c++)l.fog[c]=lerp(l.haze[i][c],l.haze[(i+1)%12][c],t)
+}
 const SKY_GLSL=`
- uniform vec3 sh_[1];
- vec3 skyMirror(vec3 r,float rough){return mix(fogColor*.9,fogColor*vec3(.42,.6,.9),smoothstep(-.02,.5,r.y));}
-`.replace(' uniform vec3 sh_[1];\n','');
+ uniform highp sampler2DArray skyMap;uniform float skyLayer;
+ vec3 skyDecode(vec3 c){return exp2(c*6.95-5.2);}
+ float skyTurn(vec3 r){return fract(atan(r.x,-r.z)*.15915494);}
+ // Photographed sky above the horizon, sun disc removed.
+ vec3 skyTexel(vec3 r,vec2 shift){
+  float e=asin(clamp(r.y,0.,1.))*.63661977;
+  return textureLod(skyMap,vec3(skyTurn(r)+shift.x,clamp(pow(e,.7142857)+shift.y,.0015,.9965)*.8888889,skyLayer),0.).rgb;
+ }
+ vec3 skyPhoto(vec3 r){return skyDecode(skyTexel(r,vec2(0.)));}
+ vec3 skyStrip(vec2 at,float k){return textureLod(skyMap,vec3((k+clamp(at.x,.002,.998))*.25,.8888889+clamp(at.y,.03,.97)*.1111111,skyLayer),0.).rgb;}
+ // Radiance a glossy surface sees: photograph when smooth, blurred strips when rough.
+ vec3 skyMirror(vec3 r,float rough){
+  vec2 at=vec2(skyTurn(r),asin(clamp(r.y,-1.,1.))*.31830989+.5);
+  float k=rough<.4?max(0.,rough-.2)*5.:rough<.65?1.+(rough-.4)*4.:2.+(min(rough,1.)-.65)*2.857;
+  float i=min(floor(k),2.);
+  vec3 c=skyDecode(mix(skyStrip(at,i),skyStrip(at,i+1.),k-i));
+  if(rough<.2){
+   vec3 s=skyPhoto(r);
+   s=mix(s,fogColor*.5,1.-smoothstep(.022,.05,r.y)); // tree belt
+   s=mix(skyDecode(skyStrip(vec2(at.x,.2),0.)),s,smoothstep(-.012,.004,r.y)); // snow
+   c=mix(s,c,smoothstep(.04,.2,rough));
+  }
+  return c;
+ }
+`;
 function makeSky(R){
  const {program,mesh,common}=R;
+ if(!MATERIAL_SETS.some(m=>m.name==='sky'))MATERIAL_SETS.push({name:'sky',files:['sky/low','sky/midday','sky/flurries'],clampY:true});
  const sky=program(`
  layout(location=0) in vec2 xy;
  uniform mat4 basis;
@@ -19,67 +60,27 @@ function makeSky(R){
  out vec3 dir;
  void main(){dir=mat3(basis)*vec3((xy-film_.zw)*film_.xy,-1.);gl_Position=vec4(xy,1.,1.);}`,common+`
  in vec3 dir;out vec4 pix;
- float fbm(vec2 p){
-  mat2 m=mat2(1.58,1.32,-1.32,1.58);
-  float v=.5*cloudValue(p);p=m*p;v+=.25*cloudValue(p);p=m*p;v+=.125*cloudValue(p);p=m*p;v+=.067*cloudValue(p);p=m*p;v+=.035*cloudValue(p);return v;
- }
+ uniform vec3 disc; // sun disc strength, inner glow, wide glow
  void main(){
-  vec3 r=normalize(dir);float alt=max(.0,r.y);
-  vec2 p=r.xz*3.0/(alt+.105)+vec2(9.9+clockTime*.015,22.);
-  vec3 light=solar;float d=max(0.,dot(r,light));
-  float n=fbm(p*.72),c=fbm(p*1.23+1.75*n+vec2(10.,3.));
-  float cov=smoothstep(.16,.79,.7*n+.45*c);
-  vec3 cl=mix(vec3(.91,.926,.933),vec3(.353,.423,.517),cov);
-  cl+=vec3(.08,.08,.087)*(c-n);
-  cl+=vec3(.32,.274,.211)*pow(d,8.)*(1.1-cov*.52)+.16*pow(d,58.);
-  vec3 col=mix(vec3(.818,.855,.884),cl,smoothstep(0.,.35,alt)*.49+.51*smoothstep(.0,.159,alt));
-  float rift=fbm(vec2(p.x*1.3,p.y*3.6)+c*1.33);
-  col+=vec3(.09,.085,.078)*smoothstep(.06,.37,alt)*(.53-rift)*2.4;
-  col+=vec3(.096,.070,.045)*pow(d,35.)*(1.5-cov);
-  // Stratocumulus breaking up towards the southwest. Remaining sun stays diffuse.
-  vec2 deck=p*vec2(.38,.75)+vec2(3.,7.);
-  float band=fbm(deck+vec2(rift,-rift)*1.23);
-  float breakUp=smoothstep(.35,.89,.66*band+.57*c);
-  float horizon=exp(-alt*5.5);
-  vec3 base=mix(vec3(.37,.477,.601),vec3(.858,.88,.91),horizon);
-  vec3 cloudLight=mix(vec3(.852,.886,.924),vec3(.405,.467,.537),smoothstep(.24,.82,(.42*n+.39*c+.36*band)));
-  cloudLight+=.105*(.5-rift)+.06*(.6-band);
-  vec3 sky=mix(base,cloudLight,.42+.58*breakUp);
-  sky=mix(vec3(.842,.867,.898),sky,smoothstep(.00,.17,alt));
-  sky+=vec3(1.0000000,0.7885684,0.5979244)*.195*pow(d,6.)*(1.44-.85*breakUp);
-  sky+=vec3(1.0000000,0.7885684,0.5979244)*.228*pow(d,52.)*(1.-.64*breakUp);
-  sky+=vec3(.105,.058,.01)*exp(-abs(alt-.061)*12.)*pow(d,2.);
-  // Thin sheets of cloud part over the river. Keep the same solar azimuth
-  // as the bridge, forest and vehicle shadow maps in both weather states.
-  vec3 zenith=mix(vec3(.783,.844,.902),vec3(.142,.394,.696),1.-exp(-alt*3.32));
-  float cirrus=fbm(p*vec2(.33,1.77)+.24*c+vec2(12.,3.));
-  float cirro=smoothstep(.49,.86,cirrus+.21*band-.13*n);
-  float opacity=smoothstep(.544,.754,band*.31+c*.35+n*.35+.094*rift);
-  vec3 mantle=mix(vec3(.993,.978,.938),vec3(.573,.678,.809),smoothstep(.51,.821,.52*band+.63*c));
-  vec3 blue=mix(zenith,vec3(.984,.961,.916),.44*cirro);
-  blue=mix(blue,mantle,.94*opacity);
-  blue+=vec3(.22,.139,.072)*pow(d,4.7)+vec3(.434,.353,.227)*pow(d,72.)+vec3(.56,.63,.52)*pow(d,950.);
-  blue=mix(vec3(.851,.882,.912),blue,smoothstep(.0,.102,alt));
-  vec3 sunset=mix(vec3(.248,.402,.575),vec3(.831,.823,.818),exp(-alt*4.65));
-  float cirrusLight=smoothstep(.45,.92,cirrus*1.11+.23*band-.14*n);
-  float solarBand=pow(d,5.);
-  vec3 wisp=mix(vec3(.934,.867,.804),vec3(.533,.578,.642),smoothstep(.54,.81,.8*c+.45*band));
-  sunset=mix(sunset,wisp,min(.84,.82*opacity+.62*cirrusLight));
-  sunset+=vec3(.122,.038,-.026)*exp(-alt*13.);
-  sunset+=vec3(.268,.105,.023)*pow(d,2.6);
-  sunset+=vec3(.262,.118,.033)*exp(-abs(alt-.14)*7.2)*solarBand;
-  sunset+=vec3(.336,.305,.246)*pow(d,109.)+vec3(1.12,.92,.87)*pow(d,2100.);
-  sunset+=vec3(.035,.016,-.021)*(1.-smoothstep(.001,.11,alt));
-  vec3 day=mix(blue,zenith,.19)+vec3(.11,.07,.024)*pow(d,47.);
-  vec3 strata=mix(vec3(.837,.865,.895),vec3(.433,.514,.621),1.-exp(-alt*2.11));
-  strata+=smoothstep(.025,.31,alt)*(.096*(.52-band)+.081*(.48-rift)+.048*(.56-c));
-  strata+=vec3(.134,.119,.087)*pow(d,7.)*(1.-.67*breakUp);
-  vec3 skyOut=mix(mix(strata,sky,.24),mix(day,sunset,dusk),sunlit);
-  pix=vec4(film(lin(skyOut)),1.);
+  vec3 r=normalize(dir);
+  // One code value of still noise hides 8-bit steps in the smooth parts.
+  float grain=(texelFetch(nt,ivec2(gl_FragCoord.xy)&511,0).g-.5)*.0045;
+  // Four taps half a texel apart: smooth magnification without a linen pattern.
+  vec2 t=vec2(.5)/vec2(textureSize(skyMap,0).xy);t.y*=1.125;
+  vec3 c=skyDecode(.25*(skyTexel(r,t)+skyTexel(r,-t)+skyTexel(r,vec2(t.x,-t.y))+skyTexel(r,vec2(-t.x,t.y)))+grain);
+  float away=acos(clamp(dot(r,solar),-1.,1.));
+  vec3 warm=sunColor/max(sunColor.r,.001);
+  float open=smoothstep(.0,.05,r.y);
+  c+=warm*open*(disc.y*exp(-away*away*900.)+disc.z*exp(-away*9.));
+  c+=warm*open*disc.x*(1.-smoothstep(.0062,.0082,away));
+  // Lowest degrees dissolve into the haze that also swallows the far ground.
+  c=mix(c,fogColor,exp(-max(r.y,0.)*26.));
+  pix=vec4(film(c),1.);
  }`);
  const skyTri=mesh([-1,-1,3,-1,-1,3],[2]);
  return {draw(f){
-  const {cam,use,t}=f;
-  use(sky);sky.u('basis',move(0,0,0,cam.yaw,cam.pitch,cam.roll||0));sky.u('film_',t*cam.aspect,t,cam.shiftX||0,cam.shiftY||0);skyTri.draw();
+  const {cam,use,t,light}=f;
+  skyHaze(light,cam.yaw,winterLights[weatherIndex]);
+  use(sky);sky.u('basis',move(0,0,0,cam.yaw,cam.pitch,cam.roll||0));sky.u('film_',t*cam.aspect,t,cam.shiftX||0,cam.shiftY||0);sky.u('disc',...light.disc);skyTri.draw();
  }}
 }
