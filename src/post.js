@@ -177,13 +177,13 @@ function makePost(R){
    vec3 halo=textureLod(glare,at,0.).rgb;
    if(drop>0.){vec3 wet=textureLod(glare,clamp(at+bend,0.,1.),0.).rgb;col=mix(col,wet*(1.04-.34*rim),drop*.8);}
    col=mix(col,halo,mix(.05,.075,dusk)+.02*look_.y);
-   col*=1.-.30*smoothstep(.15,1.25,r2);
+   col*=1.-.20*smoothstep(.2,1.3,r2);
    // Expose for the snow, then part the light: warm where the sun lands, blue where only the sky does.
    float key=dot(col,vec3(.2126,.7152,.0722))*exposure;
    float lit=smoothstep(.28,1.35,key);
    vec3 shade=mix(vec3(.95,1.005,1.05),mix(vec3(.92,.99,1.08),vec3(.83,.965,1.16),dusk),sunlit);
    vec3 warm=mix(vec3(.985,1.,1.01),mix(vec3(1.03,1.,.945),vec3(1.085,.985,.855),dusk),sunlit);
-   vec3 k=tone(col*mix(shade,warm,lit)*mix(.70,mix(.62,.60,dusk),sunlit));
+   vec3 k=tone(col*mix(shade,warm,lit)*mix(.74,mix(.70,.64,dusk),sunlit));
    // Print: muted colour, blue shade, warm light and a gentle shoulder.
    float y=dot(k,vec3(.2126,.7152,.0722));
    k=mix(vec3(y),k,.87-.24*smoothstep(.04,.30,k.b-k.r));

@@ -39,7 +39,10 @@ Edit the source files and rebuild the HTML before submitting a change. The tests
 
 | To work on | Start with |
 | --- | --- |
-| Winter lighting, ice and WebGL shaders | [engine.js](src/engine.js) |
+| Frame order, light and WebGL setup | [engine.js](src/engine.js), [look.js](src/look.js), [sky.js](src/sky.js), [shadows.js](src/shadows.js) |
+| Ice, snow and building surfaces | [ice.js](src/ice.js), [snow.js](src/snow.js), [solids.js](src/solids.js), [materials.js](src/materials.js) |
+| Powder, motion blur and film colour | [spray.js](src/spray.js), [post.js](src/post.js) |
+| Scanned textures and baked meshes | [assets/tex](assets/tex), assets/bin |
 | Trees, shorelines and terrain | [terrain.js](src/terrain.js), [shore-profile.js](src/shore-profile.js) |
 | Landmarks, parked vehicles and launches | [places.js](src/places.js), [building-model.js](src/building-model.js), [landings.js](src/landings.js) |
 | Sled, handling and cameras | [sled.js](src/sled.js), [dynamics.js](src/dynamics.js), [inspect.js](src/inspect.js) |
