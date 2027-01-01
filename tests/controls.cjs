@@ -106,10 +106,27 @@ doc.querySelector('.rg-refs').click();
  for(let i=0;i<10;i++)step(95);
  check(state('a.velocity<0'),'reverse');
  if(mobile)tap('rev',false);else key('KeyQ',false);
- click('recover');check(state('a.velocity===0&&abs(a.offset)<1e-8'),'recover');
+ click('pause');
+ const before=state('JSON.stringify([game.snapshot(),elapsed,distance,record,cameraMode])');
+ act('watch');step();step(100);
+ check(state("mode==='replay'&&replay.progress>0")&&!$('film').hidden,'open replay');
+ click('filmRate');key('KeyC');step();
+ check(state('replay.speed===.5&&replay.view===1&&replay.camera(1.7).cockpit'),'slow rider view');
+ click('filmPlay');const t=state('replay.progress');step(100);
+ check(state('replay.paused&&replay.progress')===t,'pause replay');
+ click('filmPlay');click('filmRate');for(let i=0;i<33;i++)step(100);
+ check($('filmPlay').textContent==='Again'&&state('replay.progress===1'),'replay ends');
+ click('filmPlay');step();check(state('replay.progress===0'),'repeat replay');
+ key('Escape');check(state("mode==='pause'")&&$('film').hidden,'back to pause');
+ check(before===state('JSON.stringify([game.snapshot(),elapsed,distance,record,cameraMode])'),'unchanged live ride');
+ act('resume');step();
+ click('recover');check(state('recorder.seconds===0'),'recover discards old replay');check(state('a.velocity===0&&abs(a.offset)<1e-8'),'recover');
  click('pause');act('graphics');act('set-smooth');act('back');act('resume');step();check(state('quality>1.24'),'smooth mode');
  key('Escape');act('restart');check(state('practice===2&&a.s>3000'),'practice restart');
  state('a.s=END;finish()');check(!state('record')&&doc.getElementById('dialog').textContent.includes('Practice start'),'no record while practising');
+ state("for(let i=0;i<130;i++)recorder.record(game,{})");
+ state("panel('finish')");act('watch');step();click('filmExit');
+ check(state("mode==='finish'&&page==='finish'"),'replay back to finish');
  act('home');step();check(state("fullRide&&world.places.length===16&&game.state.s===62"),'reset to quick');
  click('display');act('set-auto');act('back');
  state('for(let j=0;j<200;j++)adaptFrame(.041)');check(state('auto<.8'),'reduce resolution');
@@ -133,4 +150,7 @@ doc.querySelector('.rg-refs').click();
  check(!err.length,err.join(', '));
  console.log({w,h,mobile,storable,n,draws});win.close()
 }
-(async()=>{for(let p of [[1440,900,false,true],[430,932,true,false],[852,393,true,true],[1440,900,false,true,{'rr-v9-weather':'0','rr-v9-sound':'off'}]])await test(...p)})().catch(e=>{console.error(e);process.exit(1)});
+// Release the previous WebGL mock, DOM and decoded texture set between devices.
+const cases=[[1440,900,false,true],[430,932,true,false],[852,393,true,true],[1440,900,false,true,{'rr-v9-weather':'0','rr-v9-sound':'off'}]];
+if(process.argv[2])test(...cases[Number(process.argv[2])]).catch(e=>{console.error(e);process.exit(1)});
+else for(let i=0;i<cases.length;i++)require('node:child_process').execFileSync(process.execPath,[__filename,String(i)],{stdio:'inherit'});

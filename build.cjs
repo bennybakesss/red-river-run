@@ -22,7 +22,7 @@ function embed(folder, extension) {
 const modules = [
   'materials', 'look', 'sky', 'shadows', 'ice', 'snow', 'solids', 'sledlook', 'foliage', 'spray', 'post',
   'engine', 'mapdata', 'channel', 'poi', 'inspect', 'building-model',
-  'landings', 'shore-profile', 'grove', 'terrain', 'places', 'sled', 'dynamics',
+  'landings', 'shore-profile', 'grove', 'terrain', 'places', 'sled', 'replay', 'dynamics',
   'timing', 'guide'
 ];
 const shell = read('src/shell.html').replace('{{THREE}}', () => read('vendor/three.min.js'));

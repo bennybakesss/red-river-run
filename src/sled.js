@@ -105,7 +105,7 @@ function makeSled(){
  }
  function update(steer=0,lean=0,speed=0,time=0,throttle=0,brake=0,state={}){
   const v=min(1,abs(speed)*.036),angle=-steer*(.414-.20*v),dt=max(0,min(.08,time-lastTime));
-  lastTime=time;phase=(phase+(state.spin??speed)*dt)%.064;treadB.position.z=phase;treadT.position.z=-phase;
+  lastTime=time;phase=state.belt??(phase+(state.spin??speed)*dt)%.064;treadB.position.z=phase;treadT.position.z=-phase;
   steering.rotation.y=angle;setDisplay?.(speed,state.rpm);
   const pitchBody=state.bodyPitch||0,rollBody=state.bodyRoll||0;
   const vibrate=(.71*sin(time*41)+.29*sin(time*53.3))*(.00057+.00048*throttle),bounce=(state.heave||0)+vibrate;

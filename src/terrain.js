@@ -679,21 +679,25 @@ function makeWorld(gpu){
    const style=shoreProfile(s,side);if(!style)return;
    const rand=seed((s+1)*25173+side*78487),R=(a,b)=>a+(b-a)*rand();
    const grove=clamp(.38+.28*sin(.082*s+side)+.21*cos(.221*s+side)+.1*sin(.73*s));
-   const proximity=(d,along)=>{
+   const proximity=(d,along,checkOnly=false)=>{
     const q=river.at(s+along),b=side<0?q.l:q.r;
-    if(d>min(reachAt(s,side),36))return null;
+    if(q.s<0||q.s>END||d>min(reachAt(q.s,side),36))return null;
     const [x,,z]=from(q,side*(b+d));
     if(skipFeature('tree',q.s,x,z))return null;
     if(blocked(x,z))return null;
-    return [x,surveyHeight(q.s,side,d),z]
+    if(checkOnly)return true;
+    // Use the same ledges, gullies and snow lip as the detailed bank. The
+    // old rim estimate could suspend short stems over a scoured hollow.
+    return [x,d<10?footing(q.s,side,d):surveyHeight(q.s,side,d),z]
    };
-   const edgeLift=lipRow(s,side)[2];
    function plant(d,along,H,W,t){
+    const P=proximity(d,along,detail);if(!P)return;
+    // Both passes must consume the same stream even where a road or launch
+    // rejects a planting site. Only the first pass draws the clump.
     if(detail){rand();rand();if(H<=1.35)rand();return}
-    const P=proximity(d,along);if(!P)return;
-    const [x,y,z]=P,Y=y-.08-H*.11+max(0,1-abs(d-.75)/1.25)*edgeLift;
+    const [x,y,z]=P,Y=y-.08-H*.11;
     const HT=H/bounds[t][2],turn=p.yaw+R(-.65,.65)+1.57;
-    flora(b_,x,Y,z,HT,W,t,turn,R(.77,1.12));
+    flora(b_,x,Y,z,HT,W,t,turn,R(.77,1.12),true);
     if(H>1.35||rand()<.32)flora(b_,x,Y,z,HT*.92,W*.87,t,turn+1.49,.9)
    }
    const shuff=seed(1288+s*27849+side*72931);
@@ -710,7 +714,7 @@ function makeWorld(gpu){
    if(grove>.5&&shuff()<.05+profile*.3){
     const d=R(.3,2.4),q=proximity(d,0);
     if(q){
-     const a=R(-.8,.8)+p.yaw,len=R(1.5,4.6),lift=R(.1,.38),r=R(.06,.15),y=q[1]+max(0,1-abs(d-.75)/1.25)*edgeLift;
+     const a=R(-.8,.8)+p.yaw,len=R(1.5,4.6),lift=R(.1,.38),r=R(.06,.15),y=q[1];
      const top=[q[0]+len*sin(a),y+lift,q[2]-len*cos(a)],foot=[q[0],y+r*.2,q[2]];
      trunk(b_,foot,top,r,r*.45,0x5b4a3c);
      for(let j=0;j<3;j++){
@@ -722,7 +726,7 @@ function makeWorld(gpu){
    if(grove>.42&&shuff()<style.reeds*1.2+profile*.6){
     const d=.45+shuff()*2.8,P=proximity(d,0);
     if(P){
-     const [x,y0,z]=P,y=y0+max(0,1-abs(d-.75)/1.25)*edgeLift;
+     const [x,y,z]=P;
      for(let j=0;j<20;j++){
       const a=shuff()*TAU,len=.2+shuff()*.62,drift=shuff()*.4,base=[x+cos(a)*drift,y-.12,z+sin(a)*drift];
       const bend=[base[0]+cos(a)*len*.26+.05,y+len*.6,base[2]+sin(a)*len*.26],tip=[bend[0]+.1+cos(a)*len*.25,y+len*(.72+.3*shuff()),bend[2]+sin(a)*len*.3];
@@ -743,7 +747,7 @@ function makeWorld(gpu){
    if(grove>.43&&rand()<profile+.22*style.reeds){
     const d=R(.56,4.31),P=proximity(d,R(-1,1));
     if(P){
-     const [x,y,z]=P,h=R(.5,1.68),Y=y+max(0,1-abs(d-.75)/1.1)*edgeLift-.12;
+     const [x,y,z]=P,h=R(.5,1.68),Y=y-.12;
      for(let j=0;j<6;j++){
       const a=R(-PI,PI),len=h*R(.39,.96),wx=cos(a)*len,wz=sin(a)*len;
       const root=[x+wx*.085,Y,z+wz*.085],knee=[x+wx*.27,Y+len*.59,z+wz*.27];

@@ -123,7 +123,7 @@ function bootGL(gl){
    lightProjection(p);p.u('clockTime',sim.time);p.sam('nt',0);sun.uniforms(p,sim,quality,detailed)
   };
   const {use}=f;
-  if(previous&&!cam.focus&&!previous.focus&&previous.cockpit===!!cam.cockpit&&hypot(previous.x-cam.x,previous.z-cam.z)<6)f.last=previous;
+  if(previous&&previous.sim===sim&&previous.cut===cam.cut&&!cam.focus&&!previous.focus&&previous.cockpit===!!cam.cockpit&&hypot(previous.x-cam.x,previous.z-cam.z)<6)f.last=previous;
   const reflect=mirrorOK&&quality<1.1&&(quality<.97||around.some(p=>p.bank==='C'&&abs(p.s-sim.s)<224)||abs(sim.offset)>2.5||sim.ice>.04);
   if(reflect){
    const keep=f.vp;f.vp=mul(keep,flip);
@@ -165,7 +165,7 @@ function bootGL(gl){
   spray.draw(f);
   G.depthMask(true);
   post.end(f);
-  previous={x:cam.x,y:cam.y,z:cam.z,yaw:cam.yaw,pitch:cam.pitch,roll:cam.roll||0,vp:f.vp,focus:cam.focus,cockpit:!!cam.cockpit,time:sim.time}
+  previous={sim,cut:cam.cut,x:cam.x,y:cam.y,z:cam.z,yaw:cam.yaw,pitch:cam.pitch,roll:cam.roll||0,vp:f.vp,focus:cam.focus,cockpit:!!cam.cockpit,time:sim.time}
  }
  async function materials(small){maps=await loadMaterials(G,aniso,small);foliage.prepare()}
  return {mesh,texture,draw,materials}

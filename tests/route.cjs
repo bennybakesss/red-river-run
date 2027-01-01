@@ -2,7 +2,7 @@ const fs=require('fs'),THREE=require('../vendor/three.min.js'),assert=require('n
 const html=fs.readFileSync('Red-River-Run-9.html','utf8');
 const code=html.split('<script>').pop().split('const $=id=>')[0];
 assert(!/<(?:script|img|link)[^>]*?(?:href|src)="https?:/i.test(html.split('const PHOTO_INDEX')[0]));
-assert(!html.includes('{{WINTER_ATLAS}}'));assert.equal(html.match(/<title>([^<]+)/)[1],"Red River Run 9 | Lockport to Selkirk Park");
+assert(!html.includes('{{WINTER_ATLAS}}'));assert.equal(html.match(/<title>([^<]+)/)[1],"Red River Run 9.1 | Lockport to Selkirk Park");
 eval(code+`
 const w=makeWorld({mesh(){return {free(){},update(){},draw(){}}}});
 const scene=w.solids.filter(o=>o.winter),simulation=createSimulation(w);

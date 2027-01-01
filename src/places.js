@@ -1719,9 +1719,34 @@ function makeLandmarks(add) {
      const band=(col,L,R)=>{for(let j=1;j<R.length;j++)q(col,L[j-1],L[j],R[j],R[j-1])};
      // Recessed underbody. The wheel cutouts go all the way through the fenders.
      b(seal,0,.524,centre,1.39,.378,end-front-.21);
-     b(enamel,0,root-.133,centre,1.89,.216,end-front);
+     // End the slab at the back of the cab so the load floor is visible.
+     const cabEnd=suv?end:tail;
+     b(enamel,0,root-.133,(front+cabEnd)*.5,1.87,.216,cabEnd-front);
+     if(!suv)for(const side of sides){
+      b(enamel,side*.905,root-.159,(tail+end)/2,.114,.292,end-tail);
+      b(rub,side*.818,root-.157,(tail+end)/2,.065,.326,end-tail);
+      fr(seal,side*.735,.938,r,.27,.19,.97,.226,.74);
+     }
      for(let z of [a,r])b(seal,0,tyreY,z,1.7,.158,.129);
-     const box=(x,y,z,w,h,d,col)=>b(col,x,y,z,w,h,d);
+     // Tyres push snow to either side of each rut. Keep the low irregular ridges
+     // inside the level ground provided by the village collision pads.
+     for(const side of sides){
+      const phase=id*13+side;
+      for(const k of sides){
+       const crown=[],toe=[],base=[],track=[];
+       for(let j=0;j<=23;j++){
+        const z=a-.46+(r-a+.92)*j/23,near=Math.min(Math.abs(z-a),Math.abs(z-r));
+        const noise=Math.sin(phase+1.75*j+2*k),load=.38+.62*Math.max(0,1-1.9*near);
+        const h=(j===0||j===23)?-.01:(.069+.026*noise+.015*Math.cos(j*7+id))*load;
+        const edge=u=>side*(.876+k*u);
+        const floorY=j===0||j===23?-.01:.011+.003*Math.cos(j+id);
+        track.push([edge(0),floorY,z]);toe.push([edge(.132),floorY+.004,z]);
+        crown.push([edge(.194+.021*noise),h,z]);
+        base.push([edge(.231+.121*load+.048*noise),-.011,z+.027*noise]);
+       }
+       band(0xb8d9bab,track,toe);band(0x1093a2af,toe,crown);band(0x10d7e1e9,crown,base);
+      }
+     }
      for(let sign of sides){
       const P=(x,y,z)=>[x*sign,y,z];
       const exterior=(z,h)=>P(.968+.022*Math.sin((h-.5)*4.2)-.062*Math.max(0,Math.abs(z)-2.27),h,z);
@@ -1730,7 +1755,19 @@ function makeLandmarks(add) {
         q(enamel,exterior(u,h),exterior(v,h),exterior(v,k),exterior(u,k))
        }
       };
+      // Colour-matched sill and secondary crease just above the running board.
       const opening=rad+.097;
+      const lower=suv||sport?rub:work?alloy:enamel;
+      const bottom=a+opening,top=r-opening;
+      band(lower,[P(.931,.472,bottom),P(.931,.472,top)],[P(.99,.564,bottom),P(.99,.564,top)]);
+      band(lower,[P(.99,.564,bottom),P(.99,.564,top)],[P(.98,.601,bottom),P(.98,.601,top)]);
+      for(const j of [bottom+.31,top-.31])b(seal,sign*.877,.439,j,.404,.062,.10);
+      // Rolled bumper returns and inset fog lamp housings.
+      const faceCol=sport?rub:suv?enamel:trim;
+      const lip=[P(.53,.681,front-.086),P(.87,.681,front-.085),P(.956,.691,front+.036),P(.971,.717,front+.29)];
+      band(faceCol,lip,lip.map(([x,y,z])=>[x*.994,y-.174,z+.018]));
+      band(rub,lip.map(([x,y,z])=>[x*.994,y-.174,z+.018]),lip.map(([x,y,z])=>[x*.939,.406,z+.078]));
+      b(enamel,sign*.724,.84,front-.021,.414,.307,.052);
       wall(front,a-opening,.628);wall(a+opening,r-opening);wall(r+opening,end,.626);
       for(const z of [a,r]){
        const N=24;
@@ -1745,7 +1782,11 @@ function makeLandmarks(add) {
         const ang=2*pi*j/(sport?8:6);
         const A=(x,v,d)=>P(x,tyreY+v*Math.sin(ang+d),z+v*Math.cos(ang+d));
         for(let s of sides)q(s===1?alloy:chrome,A(1.053,.068,0),A(1.052,.074,s*.32),A(1.043,.234,s*.163),A(1.042,.223,s*.044));
-        const bolt=A(1.058,.061,0);b(seal,...bolt,.009,.019,.019);
+        {const [x,y,w]=A(1.058,.061,0);
+         const tip=P(1.069,y,w);
+         const rim=[[.016,0],[0,.016],[-.016,0],[0,-.016]].map(([u,v])=>[x,y+u,w+v]);
+         for(let l=0;l<4;l++)t(l%2?alloy:seal,tip,rim[l],rim[(l+1)%4]);
+        }
        }
        disk(alloy,1.055,.082,12);disk(chrome,1.061,.037,10);
        for(let m=0;m<36;m++){
@@ -1844,17 +1885,31 @@ function makeLandmarks(add) {
      // Compound hood profile, recessed centre panel and folded outer shoulders.
      for(const sign of sides){
       const ridge=(z,up)=>[[0,.018],[.46,.024],[.593,.052],[.676,.052],[.834,.012],[.954,-.029]].map(([x,h])=>[x*sign,root+h+up,z]);
-      band(enamel,ridge(front,0),ridge(hood,.019));
-      beam(rub,[.78*sign,root+.075,hood+.016],[.099*sign,root+.093,hood+.086],.022)
+      // Carry the hood over the radiator, dropping its lip to the headlamps.
+      const nose=ridge(front,0),leading=nose.map(([x,y,z])=>[x*.975,y-.047,z-.107+.09*Math.abs(x)**6]);
+      band(enamel,nose,ridge(hood,.019));band(enamel,leading,nose);
+      band(enamel,leading,leading.map(([x,y,z])=>[x,root-.048,z+.006]));
      }
      const back=tail-(suv?.23:.087),start=hood+.609;
-     q(pane,[-.946,root,hood],[.946,root,hood],[.812,roof,start],[-.812,roof,start]);
+     // The front screen bows into the centre of the cowl. Follow its curve
+     // with a black frit around the perimeter and a narrow tinted sun strip.
+     const screen=f=>[-1,-.78,-.46,0,.46,.78,1].map(u=>[u*(.946-.134*f),root+f*H,hood+.609*f-(1-u*u)*(.073-.056*f)]);
+     const screenBottom=screen(.042),screenTop=screen(.894);
+     band(seal,screen(0),screenBottom);band(pane,screenBottom,screenTop);
+     band(smoke,screenTop,screen(.975));band(seal,screen(.975),screen(1));
+     for(const side of sides){
+      const wiper=(x,f)=>[side*x,root+f*H,hood+.609*f-(1-(x/.93)**2)*(.073-.056*f)-.014];
+      beam(seal,wiper(.052,.204),wiper(.439,.179),.021);
+      beam(seal,wiper(.439,.179),wiper(.781,.149),.021);
+      beam(rub,wiper(.709,.065),wiper(.417,.181),.023)
+     }
      q(smoke,[-.946,root,tail],[.946,root,tail],[.812,roof,back],[-.812,roof,back]);
      // Crowned roof skin, rolled at the gutters.
      {
       const tier=[[1.689,.094,-.056],[1.672,.07,-.01],[1.61,.0,.026],[1.44,-.16,.05],[.8,-.6,.062]].map(([w,l,h])=>rect(0,roof+h,(start+back)/2,w,back-start+l));
       for(let j=1;j<tier.length;j++)hull(enamel,tier[j-1],tier[j]);
      }
+     fr(seal,0,roof+.052,back-.38,.087,.079,.201,.027,.049,0,back-.334);
      b(0xb3211a,0,roof-.008,back+.056,.426,.036,.022);
      if(!suv){
       b(seal,0,.901,(tail+end)/2,1.76,.121,end-tail);
@@ -1862,8 +1917,9 @@ function makeLandmarks(add) {
       if(id%3===0)b(rub,0,root+.014,(tail+end)/2,1.79,.066,end-tail,snow);
       else{
        for(let j=-5;j<=5;j++)b(iron,j*.151,.966,(tail+end)/2,.049,.019,end-tail);
-       b(0x364655,.32,1.071,tail+.31,.693,.241,.51);
-       b(0x202429,.32,1.208,tail+.31,.726,.061,.532,snow);
+       b(0x364655,.32,1.081,tail+.346,.693,.241,.51);
+       for(const j of [.065,.557])b(0xb292e31,j,1.109,tail+.61,.049,.136,.027);
+       b(0x202429,.32,1.222,tail+.346,.726,.061,.532,snow);
        pole(id%2?0xdb6231:cream,-.49,.954,tail+.43,.147,.175,.359,12,snow)
       }
      }else{
@@ -1871,6 +1927,12 @@ function makeLandmarks(add) {
       b(enamel,0,roof-.012,back+.051,1.61,.082,.158,snow);
      }
      b(enamel,0,.936,end-.048,1.897,.674,.109);
+     if(!suv){
+      b(rub,0,root+.003,end-.029,1.745,.048,.126,snow);
+      for(const sign of sides)beam(seal,[sign*.776,.728,end+.011],[sign*.776,root-.021,end+.011],.018);
+      beam(enamel,[-.773,.818,end+.009],[.773,.818,end+.009],.044);
+      b(alloy,-.603,.917,end+.019,.183,.036,.017);
+     }
      b(seal,0,root-.103,end+.017,.353,.103,.065);
      b(trim,0,root-.076,end+.056,.183,.022,.026);
      b(enamel,0,.886,front+.042,1.888,.595,.113);

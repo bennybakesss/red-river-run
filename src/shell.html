@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en-CA"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#101b25"><meta name="apple-mobile-web-app-capable" content="yes"><title>Red River Run 9 | Lockport to Selkirk Park</title>
+<meta name="theme-color" content="#101b25"><meta name="apple-mobile-web-app-capable" content="yes"><title>Red River Run 9.1 | Lockport to Selkirk Park</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 :root{color-scheme:dark;--accent:#ff5629;--ice:#deebf3;--navy:#101d29;--panel:rgba(12,25,36,.94);--line:#ffffff3a;--left:max(5.4vw,env(safe-area-inset-left));--right:max(4.2vw,env(safe-area-inset-right));--top:max(4.8vh,env(safe-area-inset-top));--bottom:max(5.1vh,env(safe-area-inset-bottom));font:16px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#fff}
@@ -357,13 +357,29 @@ body.driving #display{display:none}
 @media(max-width:420px) and (max-aspect-ratio:4/5){#facts{left:var(--left);right:var(--right)}#facts #weather svg{display:block}}
 @media(max-width:830px){#guide span:last-of-type{display:none}}
 body.scenery #hud :is(#trip,#instruments,#clock,#pass,#guide){display:none!important}
+body.playback :is(#hud,#corner){display:none!important}
+#film{position:absolute;left:50%;transform:translateX(-50%);bottom:max(18px,env(safe-area-inset-bottom));width:min(432px,94vw);padding:12px 12px 10px;background:#091827ec;color:white;border:1px solid #c5dfef40;border-radius:15px;box-shadow:0 4px 24px #16232d42}
+#film header,#film nav{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#film header{font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+#filmStats{font-variant-numeric:tabular-nums;letter-spacing:0;text-transform:none;font-size:13px}
+#filmTrack{margin:9px 0 10px;height:3px;background:#ffffff36;overflow:hidden}
+#filmProgress{height:100%;background:var(--accent);transform-origin:left}
+#film button{background:#ffffff19;border-radius:8px;height:42px;min-width:46px;padding:0 10px;font-size:13px}
+#film #filmView{flex:1;min-width:0;gap:6px}
+#film #filmExit{background:var(--accent);color:#101820}
+#film .line{width:17px;height:17px}
+@media(max-width:380px){#film button{padding:0 7px;font-size:12px}#film #filmView .line{display:none}}
+@media(max-height:540px) and (orientation:landscape){
+ #film{bottom:max(6px,env(safe-area-inset-bottom));padding:5px 8px 6px;border-radius:10px}
+ #film header{display:none}#filmTrack{margin:0 3px 4px}#film button{height:36px}
+}
 </style></head>
 <body><main id="app">
 <canvas id="world" aria-label="3D snowmobile ride down Manitoba’s Red River"></canvas>
 <div id="intro" class="screen">
  <div id="legend"><svg viewBox="0 0 36 36" class="maple"><path d="m18 0 3.5 7 3.8-1.9-2 10 4.5-4.4 1.1 2.7 6.5-1.1-2.1 6.4 2.5.9-9.2 7.2.9 3-8.7-1.1.4 7.3h-2l.3-7.3-8.7 1.1.9-3L.4 19.6l2.5-.9-2.1-6.4 6.5 1.1 1.1-2.7 4.5 4.4-2-10L14.6 7Z"/></svg><div class="caps">Manitoba<span>, Canada</span></div></div>
  <div id="menu">
-  <div id="eyebrow" class="caps">Snowmobile simulator <i>V9</i><span id="personal" hidden></span></div>
+  <div id="eyebrow" class="caps">Snowmobile simulator <i>V9.1</i><span id="personal" hidden></span></div>
   <svg id="logo" viewBox="0 0 496 180" role="img" aria-label="Red River Run" fill="white" fill-rule="evenodd">
    <defs>
     <path id="R" d="M0 0H45L55 10V39L44 49L56 84H35L24 52H20V84H0ZM20 16V36H32L35 33V19L32 16Z"/>
@@ -403,6 +419,16 @@ body.scenery #hud :is(#trip,#instruments,#clock,#pass,#guide){display:none!impor
   <div id="power"><button id="rev" aria-label="Reverse">R</button><button id="brake">Brake</button><button id="gas"><i data-icon="go"></i>Gas</button></div>
  </div>
 </div>
+<section id="film" hidden aria-label="Instant replay">
+ <header>Instant replay <span id="filmStats"></span></header>
+ <div id="filmTrack"><div id="filmProgress"></div></div>
+ <nav aria-label="Replay controls">
+  <button id="filmPlay">Pause</button>
+  <button id="filmRate" aria-label="Change replay speed">1×</button>
+  <button id="filmView" title="Change camera (C)"><i data-icon="camera"></i><span id="filmAngle"></span></button>
+  <button id="filmExit">Done</button>
+ </nav>
+</section>
 <div id="corner"><button class="circle" id="display" aria-label="Graphics" title="Graphics"><i data-icon="sliders"></i></button>
  <button class="circle" id="camera" aria-label="Change camera" hidden><i data-icon="camera"></i></button><button class="circle" id="recover" aria-label="Return to trail" title="Return to trail (R)" hidden><i data-icon="reset"></i></button>
  <button class="circle" id="sound" aria-label="Mute sound" title="Sound (M)"><i data-icon="sound"></i></button>

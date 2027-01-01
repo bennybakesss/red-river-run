@@ -5,7 +5,7 @@ const SNOW_LAYERS=['snow/fresh','snow/churn','snow/drift','snow/trail'];
 MATERIAL_SETS.push({name:'snowRelief',files:SNOW_LAYERS},{name:'bankColor',srgb:true,files:['snow/soil','snow/straw']});
 const SNOW_GLSL=`
  uniform highp sampler2D belts;uniform highp sampler2DArray relief;uniform highp sampler2DArray bankMap;
- uniform vec4 sled,bridge,flow;uniform float lamp,base,sledStation;
+ uniform vec4 sled,bridge;uniform float lamp,base,bulbY;
  float g(float x){return exp(-x*x);}
  // Slopes (rg), openness (b) and height (a) of one layer. m turns world metres into tile units.
  vec4 relieved(float layer,mat2 m,vec2 p,float range){
@@ -48,6 +48,14 @@ function makeGround(R){
   bool land=bank<0.;
   vec2 dx=dFdx(v),dy=dFdy(v);
   float px=sqrt(max(dot(dx,dx),dot(dy,dy)));
+  // Take gradients before diverging into the trail and lane branches.
+  // The gradient of offset in world space follows each river bend, even
+  // while looking back or viewing a landmark far from the sled.
+  vec2 ux=dFdx(uvs.xy),uy=dFdy(uvs.xy);
+  float det=dx.x*dy.y-dx.y*dy.x;
+  vec2 across=vec2(ux.x*dy.y-uy.x*dx.y,uy.x*dx.x-ux.x*dy.x);
+  across=dot(across,across)>1.e-24?normalize(across)*sign(det):vec2(1.,0.);
+  vec2 along=vec2(across.y,-across.x);
   vec3 V=(eye-world)/d,N=vec3(0.,1.,0.);
   if(dot(lean,lean)>.25)N=normalize(lean);
   else if(land){N=normalize(cross(dFdx(world),dFdy(world)));if(N.y<0.)N=-N;}
@@ -75,7 +83,7 @@ function makeGround(R){
 
   // Packed trail. The three passes share their centrelines with the ruts in dynamics.js.
   // Two older tracks wander off beside it and are partly drifted over.
-  float pressed=0.;
+  float pressed=0.,compressed=0.,rutShade=0.;
   if(ab<16.&&d<260.&&base<.5&&!land){
    float best=9.,id=0.,wander=.08*(cloudValue(vec2(s*.31,7.))-.5)+.018*(cloudValue(vec2(s*1.3,19.))-.5);
    for(int j=0;j<5;j++){
@@ -86,34 +94,46 @@ function makeGround(R){
    }
    if(abs(best)<.98){
     vec2 m=vec2(.5,.25);
-    vec4 t=textureGrad(relief,vec3(best*.5+.5,s*.25+id*.37,3.),dFdx(uvs.xy)*m,dFdy(uvs.xy)*m);
+    vec2 tile=vec2(best,s)*m+vec2(.5,id*.37);
+    vec4 t=textureGrad(relief,vec3(tile,3.),ux*m,uy*m);
     float wear=smoothstep(.16,.62,cloudValue(vec2(s*.071+id*9.,id*33.+4.))*.7+cloudValue(vec2(s*.31+id*5.,crossT*.9))*.3)*.68+.24;
     if(id>2.5)wear*=.72*smoothstep(.35,.6,cloudValue(vec2(s*.023,id*17.)));
     vec2 q=(t.rg-.5)*2.4*wear;
-    vec2 across=normalize(flow.xy+flow.zw*(s-sledStation)),along=vec2(across.y,-across.x);
-    slope+=across*q.x+along*q.y;
-    open*=mix(1.,t.b,wear);
+    // The trail scan encodes height in A, with unbroken snow near 164/255.
+    // Compacted snow loses the roughness of loose grains inside the ruts.
+    compressed=wear*smoothstep(.025,.29,.645-t.a);
+    slope=slope*(1.-.58*compressed)+across*q.x+along*q.y;
+    // Check the up-sun lip of the groove. One extra tap close to the
+    // rider in clear weather, none in flurries or reduced detail.
+    if(sunlit>.01&&d<32.&&haze<1.1){
+     vec2 ray=normalize(solar.xz);
+     vec2 stepUV=.064*m*vec2(dot(ray,across),dot(ray,along));
+     float lip=textureGrad(relief,vec3(tile+stepUV,3.),ux*m,uy*m).a;
+     float reach=.064*solar.y/length(solar.xz);
+     rutShade=.64*wear*smoothstep(.0,.021,(lip-t.a)*.085-reach)*(1.-smoothstep(14.,32.,d));
+    }
+    open*=mix(1.,t.b,wear)*(1.-.065*compressed);
     pressed=wear*(1.-smoothstep(.6,.9,abs(best)));
    }
    // The outer passes push up a low, crumbling bank.
    float rim=(ab-3.05+ragged)*1.55;
-   slope+=normalize(flow.xy)*sign(crossT)*(-2.*rim*berm*1.55*.045);
+   slope+=across*sign(crossT)*(-2.*rim*berm*1.55*.045);
   }
   vec3 snowTint=mix(vec3(.885,.888,.892),vec3(.845,.848,.852),max(packed*.6,pressed*.5));
   snowTint*=.965+.05*exposed;
-  vec3 albedo=snowTint;
+  vec3 albedo=snowTint*mix(vec3(1.),vec3(.89,.929,.965),compressed);
 
   // Canopies and foundations from the survey, and the open sky under a bridge deck.
   vec4 ecology=base>.5?vec4(0.):textureLod(belts,vec2((crossT/1.35+256.)/512.,(s/3.25+32.)/4096.),0.);
   float inland=smoothstep(-2.,2.,-bank)*(1.-smoothstep(299.,335.,ab));
   float sky=1.-inland*(.34*ecology.r+.42*ecology.g);
-  sky*=1.-.55*bridge.w*exp(-pow((s-bridge.x)/bridge.y,2.));
+  sky*=1.-.55*bridge.w*g((s-bridge.x)/bridge.y);
 
   float bare=0.;
   if(bank<1.6){
    // Snow stays on ledges and level ground. Cuts, the toe and sun-facing ribs lose it.
    float shrub=ecology.b,rock=ecology.a,steep=1.-N.y;
-   float low=smoothstep(1.,-.6,bank)*(1.-smoothstep(3.,13.,-bank+6.*(field-.5)));
+   float low=(1.-smoothstep(-.6,1.,bank))*(1.-smoothstep(3.,13.,-bank+6.*(field-.5)));
    float n1=cloudValue(v*.37+7.)-.5,n2=cloudValue(v*1.43)-.5;
    float cutW=smoothstep(.22,.42,steep);
    vec2 flat2=v*.77,side2=vec2(s,world.y*1.25)*.77;
@@ -122,17 +142,17 @@ function makeGround(R){
    if(cutW>.01)soil=mix(soil,texture(bankMap,vec3(side2+warp,0.)),cutW);
    float ledge=cloudValue(vec2(s*.17+3.,world.y*2.3+1.7*n1))-.5;
    // Only a steep face sheds snow. Rounded lips keep it, and so does the hollow under one.
-   float face=smoothstep(.85,.72,N.y+.10*n2)*smoothstep(-.02,.12,N.y);
+   float face=(1.-smoothstep(.72,.85,N.y+.10*n2))*smoothstep(-.02,.12,N.y);
    float keep=.03+.30*face+low*(.17*rock+.15*shrub+.05)+.22*dot(N.xz,normalize(solar.xz))*step(.02,steep);
    float turf=smoothstep(.12,.5,shrub*(.5+n1)+.25*n2+.1);
    float grit=mix(soil.a,straw.a,turf);
    float score=keep+.62*(cloudValue(vec2(s*.055+9.,world.y*.4))-.5)+.60*n1+.36*n2+.52*ledge*smoothstep(.04,.2,steep)+.62*(grit-.6)-.18*(drift.a-.5)-.11*grain.a;
    float aa=.05+min(.25,px*.6);
-   bare=smoothstep(.44-aa,.44+aa,score)*smoothstep(.0,.35,face)*smoothstep(1.5,.2,bank);
+   bare=smoothstep(.44-aa,.44+aa,score)*smoothstep(.0,.35,face)*(1.-smoothstep(.2,1.5,bank));
    vec3 earth=mix(soil.rgb*mix(vec3(1.),vec3(.86,.93,1.02),rock),straw.rgb,turf);
    // Meltwater darkens the toe. Frost fills the hollows.
-   earth*=1.-.30*smoothstep(.9,.0,world.y);
-   earth=mix(earth,snowTint*.8,.55*smoothstep(.72,.42,grit)*(1.-cutW*.6));
+   earth*=1.-.30*(1.-smoothstep(.0,.9,world.y));
+   earth=mix(earth,snowTint*.8,.55*(1.-smoothstep(.42,.72,grit))*(1.-cutW*.6));
    albedo=mix(albedo*(1.-.10*low*smoothstep(-.1,.4,score)),earth,bare);
    slope=mix(slope,slope*.35,bare);
    if(bare>.02&&d<48.&&haze<1.1){
@@ -150,7 +170,6 @@ function makeGround(R){
    float laneX=crossT+39.-sin(.018*(s-542.))*3.+44.*curve*curve,lane=abs(laneX+.7*ragged);
    float approach=smoothstep(549.,568.,s)*(1.-smoothstep(1033.,1076.,s))*smoothstep(0.,1.5,bank);
    float clearing=min(1.,(1.-smoothstep(3.1,4.3,lane))+.55*g((lane-12.)/6.5)*smoothstep(622.,654.,s))*approach;
-   vec2 across=normalize(flow.xy+flow.zw*(s-sledStation));
    slope*=1.-.62*clearing;
    float ridge=(lane-4.6)*1.3;
    slope+=approach*(across*sign(laneX)*(-2.*ridge*g(ridge)*1.3*.16)+churn.xy*.5*g(ridge*.8));
@@ -178,7 +197,7 @@ function makeGround(R){
   }
 
   // Shade: cached map, the moving sled, and relief that blocks a low sun.
-  float thrown=max(cover(world),trackShade(world)),shadow=thrown;
+  float thrown=max(cover(world),trackShade(world)),shadow=max(thrown,rutShade);
   if(sunlit>.01&&haze<1.1&&d<70.&&base<.5&&shadow<.98){
    vec2 ray=normalize(solar.xz);float climb=solar.y/length(solar.xz),top=0.;
    vec2 q=DRIFT*bent,r=DRIFT*ray;
@@ -209,31 +228,35 @@ function makeGround(R){
   float ahead=max(0.,dot(-V,solar));
   float forward=pow(1.-max(0.,dot(n,V)),3.)*ahead*ahead*(1.-bare);
   light+=sunColor*solar.y*lit*forward*.55;
-  // Headlamp, 0.8 m above the snow and a sled length ahead of the seat.
+  // Match the headlamp midpoint in spray.js. Project in X,Y,Z order:
+  // the vertical term is Y, even on bends where the sled points east.
+  vec3 localLight=vec3(0.);
   if(lamp>.5){
-   vec2 q=rel-vec2(0.,-.75);float r2=dot(q,q)+.62;
+   vec2 q=rel+vec2(0.,.655);float rise=bulbY-world.y,r2=dot(q,q)+rise*rise;
    if(q.y<.2&&r2<900.){
-    vec3 to=vec3(-(sled.zw*q.x+vec2(-sled.w,sled.z)*q.y),.78)/sqrt(r2);
-    float side=q.x/max(.3,-q.y),beam=exp(-side*side*4.2)*smoothstep(.2,-1.6,q.y);
-    light+=vec3(1.,.97,.90)*.75*beam*max(0.,dot(n,to)+.02)/(1.+r2*.16);
+    vec2 delta=-(sled.zw*q.x+vec2(-sled.w,sled.z)*q.y);
+    vec3 to=vec3(delta.x,rise,delta.y)*inversesqrt(max(.001,r2));
+    float side=q.x/max(.3,-q.y),beam=exp(-side*side*4.2)*(1.-smoothstep(-1.6,.2,q.y));
+    vec3 flux=vec3(1.,.97,.90)*.75*beam/(1.+r2*.16);
+    light+=flux*max(0.,dot(n,to)+.02);
+    localLight=flux*max(0.,to.y);
    }
-   light+=vec3(.10,.004,.002)*g((rel.y-1.95)*1.5)*g(rel.x*1.5)*open;
+   vec3 tail=vec3(.10,.004,.002)*g((rel.y-1.95)*1.5)*g(rel.x*1.5);
+   light+=tail*open;localLight+=tail;
   }
   vec3 c=albedo*light;
   if(d<15.&&haze<1.2&&sunlit>.01&&base<.5){
    vec3 h=normalize(V+solar);
    c+=sunColor*lit*(1.-bare)*glitter(v,sqrt(length(dx)*length(dy)),h)*3.2*(1.-smoothstep(5.,15.,d))*mix(1.,.45,packed);
   }
-  if(base<.5){vec4 ice=iceLook(world,V,uvs,thrown,d);c=mix(c,ice.rgb,ice.a);}
+  if(base<.5){vec4 ice=iceLook(world,V,uvs,thrown,d,localLight);c=mix(c,ice.rgb,ice.a);}
   pix=vec4(film(air(c,d)),1.);
  }`);
  return {draw(f){
   const {cam,sim,world,use,chunks,around}=f;
   const shadow=around.find(p=>p.bank==='C'&&abs(p.s-sim.s)<155);
-  // Axes of the trail at the sled, and how fast they turn per metre.
-  const here=river.at(sim.s),next=river.at(sim.s+40);
   use(surface);surface.u('sled',cam.focus?50000:sim.x,sim.z,cos(sim.yaw),sin(sim.yaw));surface.u('lamp',cam.focus?0:1);
-  surface.u('sledStation',sim.s);surface.u('flow',here.cx,here.cz,(next.cx-here.cx)/40,(next.cz-here.cz)/40);
+  surface.u('bulbY',.862+(sim.bounce||0)+(sim.heave||0));
   surface.sam('belts',6);surface.map('relief',9,'snowRelief');surface.map('bankMap',10,'bankColor');
   if(typeof iceUniforms==='function')iceUniforms(surface,f);
   surface.u('bridge',shadow?.s||0,shadow?.s===0?13:9,0,shadow?1:0);

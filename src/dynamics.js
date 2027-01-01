@@ -1,6 +1,8 @@
 // Fixed-step vehicle dynamics. No course tangent enters the steering model.
 function createSimulation(world){
- const state={time:0},a=state,dust=[],rand=seed(627776);
+ const state={time:0},a=state,dust=[];
+ let spraySeed=627776;
+ function rand(){spraySeed=(Math.imul(spraySeed,1664525)+1013904223)>>>0;return spraySeed/4294967296}
  let turnLag=0,dropped=0;
  let sent=new Float32Array(11*256);
  // Heights and slip are deterministic at a given place. The renderer uses
@@ -151,7 +153,7 @@ function createSimulation(world){
  function spawn(s=START){
    let pos=river.at(clamp(s,START,END)),yaw=pos.yaw;
    const reset=arguments.length===0;
-   Object.assign(a,{s:pos.s,x:pos.x,z:pos.z,yaw,cameraYaw:yaw,velocity:0,steer:0,slip:0,lean:0,pitch:0,roll:0,throttle:0,brake:0,offset:0,rpm:1400,bounce:.003,impact:0,hint:'',hold:0,powder:0,finished:false,ice:onIce(pos.s,0),surface:onIce(pos.s,0)>.49?'Bare ice':'Packed snow',relativeSin:0,relativeCos:1,spin:0,spinSlip:0,clutch:0,transfer:0,bodyPitch:0,bodyRoll:0,leftSki:0,rightSki:0,leftTip:0,rightTip:0,rough:0,heave:0,cameraBob:0,gaze:0,shoulder:0,counterweight:0,elbow:0,brace:0,rebound:0,chaseLoad:0,clutchGrab:0,overrun:0,buildup:reset?0:a.buildup||0});
+   Object.assign(a,{belt:0,s:pos.s,x:pos.x,z:pos.z,yaw,cameraYaw:yaw,velocity:0,steer:0,slip:0,lean:0,pitch:0,roll:0,throttle:0,brake:0,offset:0,rpm:1400,bounce:.003,impact:0,hint:'',hold:0,powder:0,finished:false,ice:onIce(pos.s,0),surface:onIce(pos.s,0)>.49?'Bare ice':'Packed snow',relativeSin:0,relativeCos:1,spin:0,spinSlip:0,clutch:0,transfer:0,bodyPitch:0,bodyRoll:0,leftSki:0,rightSki:0,leftTip:0,rightTip:0,rough:0,heave:0,cameraBob:0,gaze:0,shoulder:0,counterweight:0,elbow:0,brace:0,rebound:0,chaseLoad:0,clutchGrab:0,overrun:0,buildup:reset?0:a.buildup||0});
    if(reset){blocks.clear();seq.length=0;run=0}
    for(let q of shocks)q[4]=q[5]=0;
    batch=last=null;dirtyMarks=true;
@@ -167,8 +169,20 @@ function createSimulation(world){
   let current=a.velocity,v=abs(current),dir=Math.sign(current),len=clamp(v/28);
   a.steer=lerp(a.steer,clamp(input.turn||0,-1,1),damping(abs(input.turn)>.02?9.8:14.7,t));
   a.throttle=lerp(a.throttle,max(drive,reverse),damping(drive||reverse?10:16,t));
-  a.ice=onIce(a.s,a.offset);
-  a.powder=smooth(2.82,4.45,abs(a.offset))*(1-a.ice);
+  // Each runner reaches an ice seam separately. Sample the belt fore and aft
+  // about its support centre (-.67 m), so the skis can wash out while the
+  // track still bites, and regain steering before drive on the way off.
+  const c=a.relativeCos,h=a.relativeSin;
+  const nose=a.s+.88*c,cross=a.offset+.88*h;
+  const left=cross-.54*c,right=cross+.54*c;
+  const li=onIce(nose+.54*h,left),ri=onIce(nose-.54*h,right);
+  const fore=a.offset-.25*h,aft=a.offset-1.09*h;
+  const fi=onIce(a.s-.25*c,fore),bi=onIce(a.s-1.09*c,aft);
+  const skiIce=.5*(li+ri),beltIce=.5*(fi+bi);
+  const skiSnow=.5*((1-li)*smooth(2.55,4.12,abs(left))+(1-ri)*smooth(2.55,4.12,abs(right)));
+  const beltSnow=.5*((1-fi)*smooth(2.55,4.12,abs(fore))+(1-bi)*smooth(2.55,4.12,abs(aft)));
+  a.ice=.4*skiIce+.6*beltIce;
+  a.powder=.4*skiSnow+.6*beltSnow;
   a.surface=a.ice>.49?'Bare ice':a.powder>.47?'Powder':'Packed snow';
   a.brake=max(stop,(drive&&current<0||reverse&&current>0)?1:0);
   // Centrifugal clutch take-up, CVT upshift and backshift. RPM, drag and
@@ -182,24 +196,35 @@ function createSimulation(world){
   a.clutchGrab=max(a.clutchGrab*exp(-14*t),priorClutch<.55&&a.clutch>=.55&&v<7?1:0);
   a.overrun=lerp(a.overrun,len*(1-a.throttle)*(1-a.brake),damping(7,t));
   const driveForce=(drive*(8.2-1.71*len)-reverse*4.39)*a.clutch*a.throttle*(1-a.brake);
-  const traction=(6.58+1.89*len)*(1-.57*a.ice-.21*a.powder);
+  // A carving track has less bite available for acceleration or braking.
+  // Share the grip budget with the lateral load from the last fixed step.
+  const sideLoad=clamp(abs(turnLag)*v/(9.8-5.7*beltIce));
+  const reserve=sqrt(1-.52*sideLoad*sideLoad);
+  const traction=(6.58+1.89*len)*(1-.57*beltIce-.21*beltSnow)*reserve;
   const force=clamp(driveForce,-traction,traction);
   const drag=(.85+.03*v+.00592*v*v)*(1+.57*a.powder-.27*a.ice)+abs(turnLag)*.034*v;
-  const brakeForce=8.87*a.brake*(1-.68*a.ice+.13*a.powder);
+  const brakeForce=7.45*a.brake*(1-.72*beltIce+.12*beltSnow)*reserve;
   let speed=current+force*t,loss=(drag+brakeForce)*t;
   speed=Math.sign(speed)*max(0,abs(speed)-loss);
   a.velocity=clamp(speed,-4.3,29.1);
   if(abs(a.velocity)<.015&&!drive&&!reverse)a.velocity=0;
-  const slipDrive=(driveForce-force)*1.46+(a.powder*.27+a.ice*.2+.034)*force;
-  a.spinSlip=lerp(a.spinSlip,slipDrive,damping(14,t));
-  a.spin=a.velocity*(1-a.brake*(.58+.37*a.ice))+a.spinSlip;
+  const slipDrive=(driveForce-force)*1.46+(beltSnow*.27+beltIce*.2+.034)*force;
+  a.spinSlip=lerp(a.spinSlip,slipDrive,damping(a.brake?34:14,t));
+  if(!a.velocity&&a.brake)a.spinSlip=0;
+  a.spin=(a.velocity+a.spinSlip)*(1-a.brake*(.58+.37*beltIce));
   a.transfer=lerp(a.transfer,(a.velocity-current)/t,damping(9.2,t));
-  const grip=(1-a.powder*.125-a.ice*.46)*(1-.21*a.brake);
-  const rate=a.steer*dir*min(1,v/5.4)*(1.27-.61*len)*grip;
-  turnLag=lerp(turnLag,rate,damping((11.7-len*2.3)*(1-.38*a.ice),t));
+  // Preserve light steering inputs. At speed the outside runner carries
+  // more weight, and available side force limits yaw even at full lock.
+  const outerIce=skiIce+.22*(li-ri)*a.steer*len;
+  const grip=(1-skiSnow*.125-outerIce*.46)*(1-.21*a.brake);
+  const request=a.steer*dir*min(1,v/5.4)*(1.27-.61*len)*grip;
+  const maxRate=(9.8-5.7*outerIce-1.1*skiSnow)*(1-.24*a.brake)/max(1,v);
+  const rate=clamp(request,-maxRate,maxRate);
+  turnLag=lerp(turnLag,rate,damping((11.7-len*2.3)*(1-.38*outerIce),t));
   if(v<.05)turnLag=0;
   a.yaw=angle(a.yaw+turnLag*t);
-  a.slip=lerp(a.slip,turnLag*len*(.17+.17*a.brake+.045*a.powder+.37*a.ice),damping(7.8-3.1*a.ice,t));
+  const breakaway=.17+.17*a.brake+.045*beltSnow+.45*beltIce+.18*max(0,beltIce-skiIce);
+  a.slip=lerp(a.slip,turnLag*len*breakaway,damping(7.8-3.1*beltIce,t));
   a.lean=lerp(a.lean,a.steer*(.14+.86*len),damping(6.8,t));
   let heading=a.yaw-a.slip,dx=sin(heading)*a.velocity*t,dz=-cos(heading)*a.velocity*t;
   let x=a.x+dx,z=a.z+dz,q=river.nearest(x,z,a.s),d=q.offset;
@@ -231,6 +256,7 @@ function createSimulation(world){
   suspension(t,a.transfer,turnLag*current,v);
   if(typeof rideRelief==='function')rideRelief(a,t);
   if(q.s>=END&&!contact){a.finished=true;a.s=END;a.velocity=a.spin=0;a.brake=1;a.throttle=0}
+  a.belt=(a.belt+a.spin*t)%.064;
   mark();
   const fling=clamp(abs(a.spin)/28),wheelspin=clamp(abs(a.spinSlip)/5),reverseDir=a.spin<0?-1:1;
   const dens=(fling*1.38+a.powder*fling*1.93+abs(a.lean)*len*.73+wheelspin*.95)*(1-.81*a.ice)*t*286;
@@ -294,10 +320,10 @@ function createSimulation(world){
   }
   const out=sent.subarray(0,k);out.snow=true;out.light=!!light;return out
  }
- function camera(aspect,t=1,pan=0,tilt=0){
+ function camera(aspect,t=1,pan=0,tilt=0,view){
   let thin=1-smooth(.65,1.46,aspect),low=clamp((aspect-2)*1.24);
   let f=smooth(0,1,t),sp=abs(a.velocity)/28;
-  const mode=typeof cameraMode==='number'?cameraMode:0;
+  const mode=view??(typeof cameraMode==='number'?cameraMode:0);
   if(mode===2&&t>=.05){
    // Stabilised eye point. Steering stays independent of head rotation.
    // Helmet camera: a wide lens above and behind the bar, so the hoop, both gloves
@@ -351,7 +377,16 @@ function createSimulation(world){
   if(h>2.6)pitch-=min(.65,(h-2.6)*.78);
   return {x,y:h,z,yaw,pitch,roll:(-a.lean*.024+a.bodyRoll*.065)*(mode===1?1+f:1),aspect,fov,shiftX:(1-f)*(.37*(1-thin)),shiftY:lerp(-.092*thin,.055*thin+.052*low,f)}
  }
- return {state:a,advance,spawn,camera,ribbon,particles}
+ // Only scalar physics state is copied. Dust and tracks are regenerated.
+ function snapshot(){
+  return {state:{...a},turnLag,dropped,spraySeed,shocks:shocks.map(q=>q.slice(4))}
+ }
+ function restore(p){
+  spawn();Object.assign(a,p.state);
+  turnLag=p.turnLag;dropped=p.dropped;spraySeed=p.spraySeed;
+  shocks.forEach((q,i)=>{[q[4],q[5]]=p.shocks[i]})
+ }
+ return {state:a,advance,spawn,camera,ribbon,particles,snapshot,restore}
 }
 
 // Original engine and surface sounds. The audio graph is built on a user gesture.

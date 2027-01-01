@@ -173,15 +173,53 @@ function inputState(){
  }
  return {gas,brake,reverse,turn}
 }
+const recorder=rideRecorder();
+let replay=null,returnMode='pause';
+function openReplay(){
+ if(!replay)returnMode=mode;
+ const view=replay?.view??0,rate=replay?.speed??1;
+ replay=recorder.play(world);if(!replay)return;
+ replay.view=view;replay.speed=rate;
+ clearInputs();panel('');mode='replay';lastFrame=0;dirty=true;
+ document.body.classList.add('playback');$('film').hidden=false;
+ filmLabels();$('filmPlay').focus({preventScroll:true})
+}
+function filmLabels(){
+ $('filmPlay').textContent=replay.progress===1?'Again':replay.paused?'Play':'Pause';
+ $('filmRate').textContent=replay.speed===1?'1×':'½×';
+ $('filmAngle').textContent=['Sweep','Rider','Chase','Close'][replay.view]
+}
+function closeReplay(){
+ replay=null;mode=returnMode;dirty=true;lastFrame=0;$('film').hidden=true;
+ document.body.classList.remove('playback');panel(mode)
+}
+$('filmExit').onclick=closeReplay;
+$('filmPlay').onclick=()=>{
+ if(replay.progress===1)return openReplay();
+ replay.paused=!replay.paused;lastFrame=0;filmLabels()
+};
+$('filmRate').onclick=()=>{replay.speed=replay.speed===1?.5:1;filmLabels()};
+$('filmView').onclick=()=>{replay.view=(replay.view+1)%4;dirty=true;filmLabels()};
+function playFrame(dt){
+ if(replay.paused&&!dirty)return;
+ replay.advance(dt);
+ if(dirty)size();
+ const sim=replay.sim,v=sim.state;
+ const cam=replay.camera(canvas.width/canvas.height);cam.cut=replay.view;drawRide(sim,cam);
+ $('filmProgress').style.transform='scaleX('+replay.progress+')';
+ $('filmStats').textContent=round(abs(v.velocity)*3.6)+' km/h  ·  '+v.surface;
+ if(replay.progress===1){replay.paused=true;filmLabels()}
+}
 function panel(type){
  page=type;modal.hidden=!type;
  if(!type){dialog.innerHTML='';return}
  let html='',title='',tag='Red River Run',close=type!=='finish';
  const button=(key,label,cls='alt')=>'<button class="'+cls+'" data-act="'+key+'">'+label+'</button>';
  const keysRow=(label,text)=>'<div><dt>'+label+'</dt><dd>'+text+'</dd></div>';
+ const watch=recorder.seconds>=1?button('watch',recorder.seconds===12?'Replay last 12 seconds':'Watch instant replay'):'';
  if(type==='pause'){
   title='Ride paused';tag=$('location').textContent;
-  html='<p>'+timerText(elapsed)+' &nbsp;·&nbsp; '+remaining()+' km to Selkirk Park</p>'+button('resume','Resume ride '+icon('arrow'),'primary')+'<div class="twins">'+button('controls','Controls')+button('route','Route map')+'</div>'+'<div class="twins">'+button('graphics','Graphics')+(practice?'':button('splits','Split times'))+'</div>'+button('reset','Return to trail')+button('restart','Restart ride')+button('home','Main menu','alt mild')
+  html='<p>'+timerText(elapsed)+' &nbsp;·&nbsp; '+remaining()+' km to Selkirk Park</p>'+button('resume','Resume ride '+icon('arrow'),'primary')+watch+'<div class="twins">'+button('controls','Controls')+button('route','Route map')+'</div>'+'<div class="twins">'+button('graphics','Graphics')+(practice?'':button('splits','Split times'))+'</div>'+button('reset','Return to trail')+button('restart','Restart ride')+button('home','Main menu','alt mild')
  }else if(type==='splits'){
    title='Checkpoint times';tag='Lockport to Selkirk';
    html=splitTable()+'<p class="note">'+(timing.previous?'Negative times are faster than your best ride.':'Finish the ride to set a time to beat.')+'</p>'+button('back','Back','primary')
@@ -199,7 +237,7 @@ function panel(type){
   html='<div id="maprow"><canvas id="overview" width="330" height="550" aria-label="Full route from Lockport to Selkirk Park"></canvas><ol id="stops">'+marks.map(([name],i)=>{let label='<span>'+(i+1)+'</span>'+name;return '<li>'+(mode==='menu'&&i<marks.length-1?'<button data-act="ride-'+i+'">'+label+icon('right')+'</button>':label)+'</li>'}).join('')+'</ol></div><p>'+(mode==='menu'?'Choose a starting point. Starting beyond Lockport is practice and won’t affect your best time. ':'')+ 'The ride follows the Red River for 12.8 km. Use Explore map on the main menu to start near a landmark.</p><p class="note">A winter simulation. Ice, trail and access conditions are fictional. Do not use the game for navigation.</p><div class="routeattribution">Map data © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap contributors</a>, Overture Maps Foundation and Microsoft. Derived map data available under <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL 1.0</a>. Contains information licensed under the <a href="https://open.canada.ca/en/open-government-licence-canada" rel="noopener" target="_blank">Open Government Licence – Canada</a>. Elevation and canopy from NRCan CanElevation, Red River 2020 and Cooks Creek. Route reference from <a href="https://www.gov.mb.ca/nrnd/fish-wildlife/pubs/lifa/pdf/red_river_combined.pdf" target="_blank" rel="noopener">Manitoba</a>. Site outlines and roof heights vary in confidence. Tree species and winter finishes are estimates.</div><button data-act="data" class="alt mild">Save map data</button>'+button('back','Back','primary')
  }else if(type==='finish'){
   title='Selkirk Park';tag=practice?'Practice complete':timing.newBest?(timing.previous?'New personal best':'First time recorded'):'Ride complete';
-  html=reportCard()+button('restart','Ride again '+icon('arrow'),'primary')+button('home','Main menu','alt mild')
+  html=reportCard()+watch+button('restart','Ride again '+icon('arrow'),'primary')+button('home','Main menu','alt mild')
  }
  dialog.innerHTML=(close?'<button id="close" class="circle" data-act="back" aria-label="Close">'+icon('close')+'</button>':'')+'<div class="caps">'+tag+'</div><h2 id="modalTitle">'+title+'</h2>'+html;
  dialog.scrollTop=0;if(type==='route')overview();dialog.querySelector('.primary')?.focus({preventScroll:true});
@@ -209,13 +247,14 @@ function toggleRide(v){
  $('hud').hidden=$('camera').hidden=$('recover').hidden=$('pause').hidden=!v
 }
 function begin(at=0,selection=null){
- guideStart=selection;
+ recorder.clear();guideStart=selection;
  practice=Number.isInteger(at)?at:0;resetTiming();
  clearInputs();panel('');game.spawn();if(guideStart)game.spawn(clamp(guideStart.s-165,START,END-180));else if(practice)game.spawn(max(START,marks[practice][1]-min(170,marks[practice][1]*.14)));elapsed=distance=topSpeed=travelled=0;started=false;notifyUntil=0;transition=0;mode='ride';dirty=true;auto=1;totalTime=fpsFrames=stable=0;acc=0;toggleRide(true);
  if(soundOn)audio.unlock();
  $('start').blur();lastFrame=0;hudTime=0;showHud()
 }
 function home(){
+ recorder.clear();
  clearInputs();panel('');game.spawn();toggleRide(false);restoreBest();transition=0;mode='menu';dirty=true;auto=1;audio.stop();lastFrame=0
 }
 function resume(){
@@ -229,7 +268,7 @@ function reset(){
  dragging=null;pan=tilt=0;
  if(mode!=='ride'&&mode!=='pause')return;
  if(mode==='pause')resume();
- game.spawn(clamp(a.s,START,END-2));timing.recover(a.s,elapsed);splitEnd=0;clearInputs();transition=1;notifyUntil=a.time+1.35;notification='Back on the trail';showHud()
+ recorder.clear();game.spawn(clamp(a.s,START,END-2));timing.recover(a.s,elapsed);splitEnd=0;clearInputs();transition=1;notifyUntil=a.time+1.35;notification='Back on the trail';showHud()
 }
 function finish(){
  if(!practice){timing.update(a.s,elapsed);timing.finish(elapsed);record=timing.best}
@@ -248,7 +287,7 @@ dialog.addEventListener('click',e=>{
  if(k==='data'){
  const item=document.createElement('a');item.href=URL.createObjectURL(new Blob([JSON.stringify({survey:SURVEY,places:GUIDE})],{type:'application/json'}));item.download='Red-River-Run-Map.json';item.click();setTimeout(()=>URL.revokeObjectURL(item.href),2000);return
  }
- switch(k){case 'resume':resume();break;case 'reset':reset();break;case 'back':back();break;case 'restart':begin(practice,guideStart);break;case 'home':home();break;default:panel(k)}
+ switch(k){case 'watch':openReplay();break;case 'resume':resume();break;case 'reset':reset();break;case 'back':back();break;case 'restart':begin(practice,guideStart);break;case 'home':home();break;default:panel(k)}
 });
 modal.onclick=e=>{if(e.target===modal)back()};
 $('display').onclick=()=>panel('graphics');$('map').onclick=()=>panel('route');
@@ -269,6 +308,11 @@ $('full').onclick=async()=>{
 document.onfullscreenchange=()=>{$('full').innerHTML=icon(document.fullscreenElement?'shrink':'full');$('full').setAttribute('aria-label',document.fullscreenElement?'Exit full screen':'Full screen');dirty=true};
 window.addEventListener('keydown',e=>{
  let k=e.code;if(document.getElementById('rr-guide'))return;if(e.altKey||e.metaKey||e.ctrlKey)return;
+ if(mode==='replay'){
+  const id={Escape:'filmExit',KeyP:'filmExit',KeyC:'filmView',Space:'filmPlay'}[k];
+  if(id){e.preventDefault();if(!e.repeat)$(id).click()}
+  return
+ }
  if(k==='Escape'||k==='KeyP'){
   e.preventDefault();if(e.repeat)return;if(page)back();else pause();return
  }
@@ -287,7 +331,7 @@ window.addEventListener('keydown',e=>{
  if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','KeyQ','KeyJ','KeyL','Space'].includes(k)){e.preventDefault();keys.add(k)}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
-function stopInputs(){clearInputs();if(mode==='ride')pause()}
+function stopInputs(){clearInputs();if(mode==='replay'){replay.paused=true;filmLabels()}if(mode==='ride')pause()}
 window.addEventListener('blur',stopInputs);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopInputs();lastFrame=0});
 window.addEventListener('pagehide',stopInputs);
@@ -377,7 +421,7 @@ function size(){
  const high=displayMode==='high',fast=displayMode==='smooth';
  // Pixels in the scene buffer. The film pass sharpens, so more adds little.
  const cap=high?(touch?1600000:5000000):fast?(touch?1200000:2080000):(touch?1400000:3350000);
- let density=min(max(1,devicePixelRatio||1),fast?1.4:2,sqrt(cap/(w*h)))*(mode==='ride'?auto:1);
+ let density=min(max(1,devicePixelRatio||1),fast?1.4:2,sqrt(cap/(w*h)))*(mode==='ride'||mode==='replay'?auto:1);
  quality=fast?1.29:high?.94:(touch||auto<.9?1.14:1);
  canvas.width=round(w*density);canvas.height=round(h*density);dirty=false
 }
@@ -386,8 +430,12 @@ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopInputs();f
 function render(){
  if(dirty)size();
  let cam=game.camera(canvas.width/canvas.height,transition,pan,tilt);
- ride.update(a.steer,a.lean,a.velocity,a.time,a.throttle,a.brake,a);
- gpu.draw(cam,a,world,ride,canvas.width,canvas.height,quality,game.particles(cam,touch),game.ribbon())
+ drawRide(game,cam)
+}
+function drawRide(sim,cam){
+ const v=sim.state;
+ ride.update(v.steer,v.lean,v.velocity,v.time,v.throttle,v.brake,v);
+ gpu.draw(cam,v,world,ride,canvas.width,canvas.height,quality,sim.particles(cam,touch),sim.ribbon())
 }
 function frame(now){
  try{
@@ -403,6 +451,7 @@ function frame(now){
    if(transition<.85){a.time+=t;continue}
    if(ctrl.gas||ctrl.reverse)started=true;
    if(started)elapsed+=t;
+   if(started)recorder.record(game,ctrl);
    game.advance(t,ctrl);
    if(started){const row=timing.update(a.s,elapsed);if(row)noteSplit(row)}
    topSpeed=max(topSpeed,abs(a.velocity));distance+=abs(a.velocity)*t;travelled+=abs(a.velocity)*t;
@@ -412,7 +461,7 @@ function frame(now){
   if(soundOn&&mode==='ride')audio.update(a,true);
   if(transition===1)adaptFrame(dt);
   render()
- }else if(mode==='menu'){a.time+=dt;render()}else if(dirty)render();
+ }else if(mode==='replay')playFrame(dt);else if(mode==='menu'){a.time+=dt;render()}else if(dirty)render();
  requestAnimationFrame(frame)
  }catch(e){fail('The 3D view stopped. Reload the file to try again.',e)}
 }

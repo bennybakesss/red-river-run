@@ -29,8 +29,8 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
  for(const c of String(b.id??first))state=Math.imul(state^c.charCodeAt(0),16777619);
  function random(){state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
  const choose=arr=>arr[floor(random()*arr.length)];
- const traders=b.id==='lidar-bank',riverApt=b.id==='w1044416892';
- const siding=traders?0xc8bda9:riverApt?0xe4dccc:merchant?0xcbb790:club?0x92745c:house?choose([0xcbb8a0,0x9babb1,0x879591,0xe3ddd0,0xb2b8b7,0xa46b53,
+ const station=b.id==='w1044416895',traders=b.id==='lidar-bank',riverApt=b.id==='w1044416892';
+ const siding=station?0xc1a882:traders?0xd4c4a8:riverApt?0xe4dccc:merchant?0xd7bf94:club?0x92745c:house?choose([0xcbb8a0,0x9babb1,0x879591,0xe3ddd0,0xb2b8b7,0xa46b53,
     0xc5b59b,0x7a8890,0x938a80,0xcac5b0,0x916258,0x6e817c]):
    shed?choose([0x9d4e44,0x9d9690,0x8b9292,0x738792,0xb6b1a6,0x835c49]):
    historic?(kind==='hotel'?0xb99870:0xcab18a):rail?0x996349:
@@ -68,7 +68,7 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
  }
  if(!(width>.001))return;
  const pitch=chapel?.84:fort?.68:shed?.38:house?(.40+.27*random()):.31;
- const pitched=(house||shed||chapel||fort||rail)&&H>2.85&&width>1.6;
+ const pitched=!station&&(house||shed||chapel||fort||rail)&&H>2.85&&width>1.6;
  const rise=pitched?min(width*.5*pitch,H-(shed?2.18:2.64),H*(chapel?.48:.39)):0;
  const eave=top-rise,hip=pitched&&(fort||house&&random()<.32)&&convex&&area>.88*best;
  // Upper surface is the lower envelope of these planes. Clip each triangular
@@ -147,11 +147,11 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
    }
   }
   cuts.sort((x,y)=>x-y);
-  if(plinth)strip(a,d,base-1.35,base-1.35,base+plinth,base+plinth,0xc776f66);
+  if(plinth)strip(a,d,base-1.35,base-1.35,base+plinth,base+plinth,traders?0x1ae9d83:0xc776f66);
   for(let i=1;i<cuts.length;i++){
    if(cuts[i]-cuts[i-1]<1e-7)continue;
    const A=mix(a,d,cuts[i-1]),D=mix(a,d,cuts[i]),ya=roofY(A),yd=roofY(D),lo=plinth?base+plinth:base-1.35;
-   strip(A,D,lo,lo,ya-drip,yd-drip,siding+(fort||chapel||traders?1:factory||shed?4:house||club||riverApt?3:2)*0x1000000);
+   strip(A,D,lo,lo,ya-drip,yd-drip,siding+(fort||chapel?1:factory||shed?4:house||club||riverApt?3:2)*0x1000000);
    if(!compact)strip(A,D,ya-drip,yd-drip,ya-lip,yd-lip,fascia);
    strip(A,D,ya-lip,yd-lip,ya,yd,0xcfdfe9);
    if(eaves)overhang(A,D,e,i===1,i===cuts.length-1);
@@ -179,7 +179,21 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
      poly(snow,pt(0,roof+.26),pt(L,roof+.26),end(1,roof+.12),end(-1,roof+.12));
      poly(wood,end(-1,roof-.2),end(-1,roof+.12),end(1,roof+.12),end(1,roof-.2));
      poly(wood,pt(0,roof),end(-1,roof-.2),end(1,roof-.2),pt(L,roof));
-     const posts=max(1,round(L/(club?3.4:4.44)));
+     // Merchant's street veranda has open cross-braced bays and a dark
+     // planked wall at ground level. The two upper storeys are buff brick.
+     // https://www.mhs.mb.ca/docs/sites/merchantshotel.shtml (2017, 2019)
+     const posts=max(1,round(L/(club?3.4:3.62)));
+     if(merchant){
+       poly(0x17412e27,pt(0,.08,.017),pt(0,roof,.017),pt(L,roof,.017),pt(L,.08,.017));
+       for(let k=0;k<posts;k++){
+         if(k===floor((posts-1)/2))continue; // keep an opening at the entrance
+         const a=.41+(L-.82)*k/posts,c=.41+(L-.82)*(k+1)/posts;
+         const rail=(h,j,t,r)=>poly(wood,pt(a,h,r),pt(a,h+t,r),pt(c,j+t,r),pt(c,j,r));
+         rail(.1,.1,.11,depth-.14);rail(.91,.91,.106,depth-.14);
+         rail(.12,.86,.12,depth-.12);rail(.86,.12,.12,depth-.16);
+         poly(snow,pt(a,1.05,depth-.20),pt(c,1.05,depth-.20),pt(c,1.02,depth-.08),pt(a,1.02,depth-.08));
+       }
+     }
      poly(0xe7e5df,end(-1,roof+.06),end(-1,roof+.118),end(1,roof+.118),end(1,roof+.06));
      for(let k=0;k<posts;k++){
        const x=.41+(L-.82)*(k+.5)/posts;
@@ -201,7 +215,7 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
    }
  }
 
- const limit=riverApt?9100:historic?5200:house?900:shed?76:factory?222:shop?740:380;
+ const limit=riverApt?9100:traders?6500:historic?5200:station?1150:house?900:shed?76:factory?222:shop?740:380;
  // A brick flue emerges from a single roof plane, never above the recorded
  // peak. Restrict this to nearly rectangular roofs so all corners stay inside.
  if((fort||house&&random()<.36)&&rise>1.25&&n===4&&convex&&width>5.6&&area>.95*best){
@@ -248,7 +262,70 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
   function panel(col,x,y,w,h,r){
    poly(col,point(x-w/2,y,r),point(x-w/2,y+h,r),point(x+w/2,y+h,r),point(x+w/2,y,r));used+=2
   }
-  if(historic&&used<limit-10){
+  // The station and adjacent premises share one surveyed outline. Model a
+  // buff-brick parapet and paired shop windows on the Eveline Street end.
+  // https://www.mhs.mb.ca/docs/sites/selkirkrailwaybuilding.shtml (2017, 2023)
+  if(station){
+   const street=uz<-.75;
+   const brick=0x2c8b088;
+   if(street){
+    const W=L*.58,C=W/2;
+    panel(0x13a28b72,(L+W)/2,.11,L-W,usable-.12,.024);
+    panel(brick,C,usable-.41,W,.73,.086);
+    panel(0x2795d46,C,usable-.28,W,.062,.138);
+    panel(0x2aa906a,C,usable-.15,W,.12,.141);
+    for(let i=0;i<14;i++)panel(brick,W*(i+.5)/14,usable-.037,.37,.184,.172);
+    for(const x of [.47,C,W-.47]){
+     panel(0x2ac9476,x,usable+.12,.89,.235,.156);
+     panel(snow,x,usable+.34,.94,.045,.17);
+    }
+    for(const k of [-1,1]){
+     const x=C+k*.265*W;
+     panel(0x13655143,x,.51,1.84,2.53,.068);
+     panel(trim,x,.51,1.78,1.98,.106);
+     panel(0x532454b,x,.61,1.61,1.8,.138);
+     panel(0x1837262,x,.45,1.96,.107,.172);
+     panel(snow,x,.551,1.96,.051,.188);
+     for(let j=-3;j<=3;j++)panel(0x2a58b6b,x+j*.26,3.041+.08*(1-j*j/9),.233,.31,.093);
+    }
+    panel(0x13242221,C,.014,1.27,3.14,.095);
+    panel(0x52c3536,C,.12,.94,2.1,.127);
+    panel(0x14adaca7,C+.37,.76,.051,.59,.163);
+    panel(trim,(L+W)/2,.55,3.67,2.06,.074);
+    panel(0x5354a53,(L+W)/2,.62,3.5,1.92,.112);
+    continue
+   }
+   if(ux<-.75)panel(0x1390775c,L*.5,.22,L,1.07,.058);
+  }
+  // The angled corner and both street elevations have dark projecting
+  // cornices, limestone bands and groups of three windows.
+  // https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=5012
+  // https://www.mhs.mb.ca/docs/sites/images/tradersbank4.jpg
+  const bankFront=traders&&(edge===cutEntry||uz>.76||ux<-.74);
+  if(bankFront){
+    const iron=0x132e2929,gold=0x13d6ab71,stone=0x1c1b69f;
+    for(const [Y,h] of [[usable-.64,.65],[level-.14,.43]]){
+     panel(iron,L*.5,Y,L,h,.163);
+     panel(iron,L*.5,Y+h-.105,L,.106,.27);
+     panel(gold,L*.5,Y+.032,L,.033,.195);
+     panel(iron,L*.5,Y-.117,L,.126,.214);
+     const count=round(L/.48);
+     for(let i=0;i<count;i++)panel(gold,(i+.5)*L/count,Y+h-.174,.18,.056,.187);
+    }
+    for(const f of [1,2])panel(stone,L*.5,f*level+.589,L,.164,.117);
+    if(edge===cutEntry){
+      const C=L/2,Y=level-.34;
+      tri(iron,point(C-1.19,Y-.74,.362),point(C,Y,.362),point(C+1.19,Y-.74,.362));
+      tri(gold,point(C-.96,Y-.68,.387),point(C,Y-.098,.387),point(C+.96,Y-.68,.387));
+      tri(iron,point(C-.79,Y-.651,.399),point(C,Y-.15,.399),point(C+.79,Y-.651,.399));
+      panel(iron,C,Y-.83,2.39,.105,.395);
+    }
+  }
+  if(merchant&&uz>.36){
+    panel(0x134b3024,L*.5,usable-.095,L,.25,.27);
+    for(let k=0;k<floor(L/.4);k++)panel(0x2a78c6a,(k+.5)*.4,usable-.33,.21,.173,.154);
+  }
+  if(historic&&!bankFront&&used<limit-10){
    for(const X of [.196,L-.196]){
     panel(0xb09f85,X,0,.385,usable-.29,.097);
     panel(0xd3c3ac,X,.37,.266,usable-.80,.143);
@@ -271,7 +348,7 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
     used+=4;
    }
   }
-  if((house||shop||historic||riverApt)&&L>5){
+  if(!bankFront&&(house||shop||historic||riverApt)&&L>5){
    const X=L-.274,Y=usable-.059;
    panel(0x625950,X,.21,.149,Y-.19,.129);
    panel(0xb6b1a8,X+.038,.216,.058,Y-.25,.16);
@@ -290,25 +367,23 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
    panel(fascia,L*.5,high+.07,.76,.34,.081);
   }
   const wide=(shed||factory)&&L>4.4;
-  const bays=max(1,min(riverApt?14:factory?5:shop?7:historic?7:house?4:6,round(L/spacing)));
+  const triplets=bankFront&&edge!==cutEntry&&L>10;
+  const bays=triplets?9:max(1,min(riverApt?14:factory?5:shop?7:historic?7:house?4:6,round(L/spacing)));
   const step=L/bays;
   for(let f=0;f<floors;f++)for(let j=0;j<bays;j++){
    const door=edge===doorEdge&&f===0&&j===floor((bays-1)/2);
    if(shed&&!door&&(j>0||L<4))continue;
-   const x=(j+.5)*step,store=shop&&!f;
-   const w=min(step*.72,door?(wide?3.66:store?1.75:1.02):store?3.4:chapel?1.04:historic?1.42:factory?2.45:1.22+random()*.52);
+   const x=(j+.5)*step+(triplets?(.21*(1-j%3))*step:0),store=shop&&!f;
+   const w=triplets?min(1.14,step*.595):min(step*.72,door?(wide?3.66:store?1.75:1.02):store?3.4:chapel?1.04:historic?1.42:factory?2.45:1.22+random()*.52);
    const h=min(level*(store?.69:.80),door?(wide?3.4:2.14):store?2.38:chapel?4.25:historic?1.84:1.44);
-   const y=f*level+(door?.03:store?.14*level:(level-h)*.56);
+   const y=f*level+(bankFront&&!door?.755:door?.03:store?.14*level:(level-h)*.56);
 
-   if(traders&&!door){
+   if(bankFront&&!door){
     // Black awnings and strong horizontal cornices at the former bank.
     const a=x-w*.58,c=x+w*.58,high=y+h+.13;
     poly(0x2f3537,point(a,high,.15),point(c,high,.15),point(c,high-.55,.69),point(a,high-.55,.69));
     panel(0x282f32,x,high-.68,c-a,.13,.69);
-    if(!j&&!f){
-      panel(0x393838,L*.5,usable-.34,L,.35,.123);
-      panel(0x393838,L*.5,level-.27,L,.23,.124);
-    }
+
    }
    if(riverApt&&f>0&&L>11&&((front.x-a[0])*uz-(front.z-a[1])*ux>5)&&j%2===0){
     // Recessed warm-white apartments on the upper terrace. Snow-covered
@@ -330,7 +405,7 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
     panel(0xf5f1e9,x,f*level+.079,step,.123,.125)
    }
    const priority=door?-5:Math.abs(j-(bays-1)/2)*.4+f*.23+1/L+random()*.08;
-   openings.push({panel,point,priority,x,y,w,h,door,wide,store});
+   openings.push({panel,point,priority,x,y,w,h,door,wide,store,upper:merchant&&f>0});
   }
  }
  openings.sort((a,c)=>a.priority-c.priority);
@@ -366,11 +441,11 @@ function drawSurveyBuilding(b,rawTri,rawPoly){
     poly(snow,p(x-w*.5-.10,y+h+.179,.038),p(x+w*.5+.10,y+h+.179,.038),p(x+w*.5+.10,y+h+.122,lip),p(x-w*.5-.10,y+h+.122,lip));
     if(historic){
      const casing=0xa29178;
-     for(const side of [-1,1])panel(casing,x+side*(w/2+.104),y-.063,.094,h+.172,.099);
+     if(!traders||w>=1.2)for(const side of [-1,1])panel(casing,x+side*(w/2+.104),y-.063,.094,h+.172,.099);
      panel(0x252f33,x,y+.043,w-.059,.055,.113);
      if(traders)for(const side of [-1,1])panel(0x48443c,x+side*w*.259,y+h*.702,.031,h*.291,.143);
     }
-    const trimCol=historic?0x7c674f:0x8b9291;
+    const trimCol=o.upper?0x132d493c:historic?0x7c674f:0x8b9291;
     for(const sign of [-1,1]){
       const X=x+sign*w*.5;
       panel(trimCol,X,y-.038,.084,h+.09,.134);

@@ -59,27 +59,69 @@ function makeRamp(kind,width,length){
       bar(-.02,.03,-.093,.24,.06);bar(-.12,.25,.1,.26,.058);
     }
   }
+  // A blade leaves a slumped roll, heaped intermittently at the outer
+  // shoulder. Sample the cross-section along the actual ramp grade. The
+  // sides and crest share vertices so there are no seams between pushes.
+  function windrow(start,end,z,half,height){
+    const n=Math.ceil((end-start)/.81),sign=Math.sign(z);
+    let last;
+    for(let j=0;j<=n;j++){
+      const t=j/n,x=start+(end-start)*t,phase=x*1.39+z;
+      const swell=.86+.17*Math.sin(phase)+.11*Math.sin(phase*2.5+.83);
+      const taper=Math.min(1,.16+Math.min(j,n-j)*.56);
+      const crest=height*taper*swell;
+      const shift=.12*Math.sin(.8*phase)+.066*Math.cos(3.13*phase);
+      const point=(off,h)=>[x,grade(x)+h,z+sign*half*(shift+off*(.77+.25*swell)*(.64+.36*taper))];
+      const row=[point(-1,-.05),point(-.5,crest*.69),point(-.17,crest),
+                 point(.24,crest*.91),point(.72,crest*.53),point(1.12,-.05)];
+      if(last){
+        const colours=[0x10adb6bb,0x10d3dde3,snow,0x10e8eff3,0x10cad6db];
+        for(let k=0;k<5;k++){
+          if(sign>0)quad(colours[k],last[k],last[k+1],row[k+1],row[k]);
+          else quad(colours[k],row[k],row[k+1],last[k+1],last[k]);
+        }
+      }
+      if(!j||j===n)for(let k=1;k<5;k++){
+        if((j===n)===(sign>0))tri(snow,row[0],row[k],row[k+1]);
+        else tri(snow,row[0],row[k+1],row[k]);
+      }
+      last=row;
+    }
+  }
   // Packed, ploughed snow over a concrete ramp. Narrow transverse score marks
   // run between the scuffed wheel tracks. Retain clean aprons at the ice edge.
   slab(0x838789,13,-.101,0,26,.296,W+.57,0xafb7bc);
+  function tyre(i,mid,side){
+    // One continuous contact strip, tapering into the packed apron.
+    const path=x=>mid+side*.91+.126*Math.sin(.24*x+i)+.042*Math.sin(.51*x+i*.68);
+    const point=(x,d,y)=>[x,grade(x)+y,path(x)+d];
+    for(let j=0;j<26;j++){
+      const t=Math.min(1,.5*(j+1),.5*(26-j));
+      // Keep the packed surface and small tread ridges facing upwards on both wheels.
+      const strip=(c,a,b,y)=>quad(c,point(j,a,y),point(j,b,y),point(j+1,b,y),point(j+1,a,y));
+      strip(0x10abb6bd,-.155,.155,.083);
+      strip(0x109aa6ae,side*.096-.022,side*.096+.022,.096);
+      for(let k=0;k<3;k++){
+        const x=j+(k+.36)/3;
+        for(const dir of sides){
+          const tread=(r,d)=>point(x+.056*r+d,dir*.122*r*t,.103);
+          const a=dir>0?0:1,b=1-a;
+          quad(0x10949fa7,tread(a,0),tread(b,0),tread(b,.047),tread(a,.047));
+        }
+      }
+    }
+  }
   const lanes=dry?1:Math.max(1,Math.min(3,Math.round(W/4.6)));
   for(let i=0;i<lanes;i++){
     const mid=((i+.5)/lanes-.5)*W;
     for(let j=0;j<13;j++){
       slab(0x969fa6,j*2+1,.05,mid,1.964,.047,W/lanes-.046,dry?0xc4cbd2:j%3?0xcdd4d9:0xc7cfd6);
-      if(!dry)for(let k of sides){
-        const z=mid+k*.91+.036*Math.sin(j*.62+i);
-        slab(0xa9b3bc,j*2+1,.084,z,2,.025,.28);
-        slab(0x909ca4,j*2+1,.099,z+k*.095,2,.016,.051);
-      }
     }
+    if(!dry)for(const k of sides)tyre(i,mid,k);
   }
   for(const k of sides){
     slab(0x969390,13,.04,k*(e+.26),26,.31,.45,snow);
-    for(let j=0;j<8;j++){
-      const x=1.625+j*3.25,z=k*(e+.65),h=.25+.11*Math.sin(17*j+k);
-      slab(0xc2cdd8,x,h*.5,z,3.25,h,.66,snow);
-    }
+    windrow(0,26,k*(e+.78),.58,dry?.33:.49);
     for(let x of [1.2,8,16,24.5]){
       const y=grade(x),z=k*(e+.33);
       pole(dry?iron:amber,x,y-.16,z,.119,1.16,snow);
@@ -132,10 +174,7 @@ function makeRamp(kind,width,length){
     for(let k of sides){
       const z=k*(e+2.67);
       slab(0x939ba3,18.12,-.042,z,15.74,.19,4.54,0xdae3eb);
-      for(let j=0;j<6;j++){
-        const x=11.52+2.61*j,d=k*(e+5.12+.19*Math.sin(j*4));
-        slab(0xc3cdd9,x,.162,d,2.67,.66+.16*Math.cos(j*8),1.02,snow);
-      }
+      windrow(10.26,26,k*(e+5.12),.79,.72);
       const y=grade(21.8);
       pole(iron,21.8,y-.55,z,.101,5.89);
       block(steel,21.22,y+5.28,z,1.25,.19,.14);
@@ -166,8 +205,8 @@ function makeRamp(kind,width,length){
       block(steel,18.87,y+6.31,d,1.12,.135,.13);
       block(iron,18.21,y+6.21,d,.87,.22,.54,snow);
       block(cream,18.21,y+6.08,d,.69,.046,.417);
+      windrow(9,25,d,.55,.57);
       for(let x of [11,15,19,23]){
-        slab(0xced9e4,x,.164,d,3.981,.45,.72,snow);
         pole(0x5c514b,x,grade(x),d,.122,.93,snow);
       }
     }
